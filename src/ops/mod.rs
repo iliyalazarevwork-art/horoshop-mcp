@@ -13,6 +13,8 @@ use serde_json::{Value, json};
 use std::sync::Arc;
 
 pub mod catalog;
+pub mod dictionaries;
+pub mod languages;
 pub mod meta;
 pub mod order_admin;
 pub mod orders;
@@ -22,6 +24,7 @@ pub mod seo;
 pub mod settings;
 pub mod setup;
 pub mod shop;
+pub mod templates;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Access {
@@ -120,6 +123,9 @@ const MODULES: &[&[Op]] = &[
     seo::OPS,
     records::OPS,
     setup::direct::OPS,
+    dictionaries::OPS,
+    templates::OPS,
+    languages::OPS,
 ];
 
 pub fn all() -> impl Iterator<Item = &'static Op> {
