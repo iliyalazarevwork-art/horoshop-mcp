@@ -1,0 +1,2 @@
+# The tests compare a generated file with the code byte by byte.
+* text=auto eol=lf
