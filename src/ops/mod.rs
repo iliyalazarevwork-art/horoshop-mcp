@@ -27,6 +27,7 @@ pub mod pages;
 pub mod price_import;
 pub mod products;
 pub mod records;
+pub mod redirects;
 pub mod search;
 pub mod seo;
 pub mod settings;
@@ -130,6 +131,7 @@ const MODULES: &[&[Op]] = &[
     settings::OPS,
     settings::seo::OPS,
     seo::OPS,
+    redirects::OPS,
     records::OPS,
     products::OPS,
     price_import::OPS,

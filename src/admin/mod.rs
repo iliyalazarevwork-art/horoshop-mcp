@@ -11,6 +11,7 @@ pub mod list;
 pub mod pages;
 pub mod session;
 pub mod template;
+pub mod urls;
 pub mod widget;
 
 pub use edit::{Edit, NEW};

@@ -37,6 +37,19 @@ pub fn query_encode(s: &str) -> String {
     out.replace('+', "%20")
 }
 
+/// `%D0%B0` → `а`. A text that is not UTF-8 after that stays as it was.
+pub fn percent_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        let hex = b.get(i + 1..i + 3).filter(|_| b[i] == b'%').and_then(|h| std::str::from_utf8(h).ok()).and_then(|h| u8::from_str_radix(h, 16).ok());
+        out.push(hex.unwrap_or(b[i]));
+        i += if hex.is_some() { 3 } else { 1 };
+    }
+    String::from_utf8(out).unwrap_or_else(|_| s.to_string())
+}
+
 /// A real file for an `<input type=file>`.
 #[derive(Debug, Clone)]
 pub struct File {
@@ -102,6 +115,12 @@ impl Multipart {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn percent_text_is_decoded() {
+        assert_eq!(percent_decode("/a%20%D1%8F/100%"), "/a я/100%");
+        assert_eq!(percent_decode("%FF"), "%FF");
+    }
 
     #[test]
     fn urlencoded_matches_a_browser() {

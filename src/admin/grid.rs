@@ -13,6 +13,8 @@ pub struct Row {
     pub cells: Vec<String>,
     /// The inputs of the row, by the field name inside `names[n][…]`.
     pub inputs: Vec<(String, String)>,
+    /// The markup of the cell that points at a record (`data-record`), without its script.
+    pub source: Option<String>,
 }
 
 impl Row {
@@ -96,6 +98,7 @@ pub fn rows(src: &str) -> Vec<Row> {
 
 fn row(cells: &[&str]) -> Option<Row> {
     let mut r = Row { cells: cells.iter().map(|c| html::text(c)).collect(), ..Row::default() };
+    r.source = cells.iter().find(|c| c.contains("data-record=")).map(|c| c.split("<script").next().unwrap_or(c).to_string());
     for (n, cell) in cells.iter().enumerate() {
         let f = Form::fragment(cell);
         for name in f.names() {

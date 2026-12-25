@@ -18,9 +18,11 @@ pub struct Slug {
     pub link: String,
 }
 
-/// The store did not understand the request: it lost the session or the token.
-fn missed(r: &Ajax) -> bool {
-    r.body.is_null() || r.http >= 400 || (r.status == "HTTP_ERROR" && r.response["code"] == 400) || r.text.contains("BAD_CSRF")
+impl Ajax {
+    /// The store did not understand the request: it lost the session or the token.
+    pub fn lost(&self) -> bool {
+        self.body.is_null() || self.http >= 400 || (self.status == "HTTP_ERROR" && self.response["code"] == 400) || self.text.contains("BAD_CSRF")
+    }
 }
 
 impl Admin {
@@ -32,7 +34,7 @@ impl Admin {
         loop {
             let token = self.csrf().await?;
             let r = self.ajax(Req::post_form(path, fields).header("x-csrf-token", token)).await?;
-            if !missed(&r) || n >= tries {
+            if !r.lost() || n >= tries {
                 return Ok(r);
             }
             self.forget_csrf();
