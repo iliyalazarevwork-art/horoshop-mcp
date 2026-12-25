@@ -18,6 +18,8 @@ pub mod order_admin;
 pub mod orders;
 pub mod records;
 pub mod search;
+pub mod seo;
+pub mod settings;
 pub mod setup;
 pub mod shop;
 
@@ -113,6 +115,9 @@ const MODULES: &[&[Op]] = &[
     shop::OPS,
     shop::checkout::OPS,
     shop::hooks::OPS,
+    settings::OPS,
+    settings::seo::OPS,
+    seo::OPS,
     records::OPS,
     setup::direct::OPS,
 ];
