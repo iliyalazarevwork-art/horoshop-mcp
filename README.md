@@ -41,11 +41,21 @@ Why it is fast:
 
 ## Install
 
-Build it with [Rust](https://rustup.rs/). It takes about three minutes:
+**Claude Desktop.** Download [horoshop-mcp.mcpb](https://github.com/iliyalazarevwork-art/horoshop-mcp/releases/latest/download/horoshop-mcp.mcpb) and open it. Claude asks for the address of the store, the login and the password. This is all: the next two sections are for other programs.
+
+**macOS and Linux:**
 
 ```bash
-cargo install --locked --git https://github.com/iliyalazarevwork-art/horoshop-mcp
+curl -fsSL https://github.com/iliyalazarevwork-art/horoshop-mcp/releases/latest/download/install.sh | sh
 ```
+
+**Windows, in PowerShell:**
+
+```powershell
+irm https://github.com/iliyalazarevwork-art/horoshop-mcp/releases/latest/download/install.ps1 | iex
+```
+
+It puts one file into `~/.local/bin` (Windows: `%LOCALAPPDATA%\Programs\horoshop-mcp`). You do not need Rust. [Other ways to install](docs/install.md#install-the-program).
 
 ## Add a store
 
@@ -65,30 +75,13 @@ If the public API answers «Api module is not available», ask the support of Ho
 
 ## Connect a client
 
-**Claude Code**
+`horoshop-mcp connect` prints the settings for your program, with the full path. For example:
 
 ```bash
-claude mcp add horoshop -- horoshop-mcp
+claude mcp add --scope user horoshop -- /full/path/horoshop-mcp
 ```
 
-**Claude Desktop, Cursor and other clients with JSON**
-
-```json
-{
-  "mcpServers": {
-    "horoshop": { "command": "horoshop-mcp" }
-  }
-}
-```
-
-**Codex**, in `~/.codex/config.toml`
-
-```toml
-[mcp_servers.horoshop]
-command = "horoshop-mcp"
-```
-
-If the client does not find the program, give the full path. `which horoshop-mcp` prints it.
+[The guide](docs/install.md) has 24 programs: Claude Code, Codex, Gemini CLI, Cursor, VS Code, Windsurf, JetBrains, Zed, LM Studio and others.
 
 Then ask in your own words:
 

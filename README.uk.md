@@ -41,11 +41,21 @@
 
 ## Встановлення
 
-Зберіть програму через [Rust](https://rustup.rs/). Це близько трьох хвилин:
+**Claude Desktop.** Завантажте [horoshop-mcp.mcpb](https://github.com/iliyalazarevwork-art/horoshop-mcp/releases/latest/download/horoshop-mcp.mcpb) і відкрийте. Claude спитає адресу магазину, логін і пароль. Це все: наступні два розділи для інших програм.
+
+**macOS і Linux:**
 
 ```bash
-cargo install --locked --git https://github.com/iliyalazarevwork-art/horoshop-mcp
+curl -fsSL https://github.com/iliyalazarevwork-art/horoshop-mcp/releases/latest/download/install.sh | sh
 ```
+
+**Windows, у PowerShell:**
+
+```powershell
+irm https://github.com/iliyalazarevwork-art/horoshop-mcp/releases/latest/download/install.ps1 | iex
+```
+
+Команда кладе один файл у `~/.local/bin` (Windows: `%LOCALAPPDATA%\Programs\horoshop-mcp`). Rust не потрібен. [Інші способи](docs/install.uk.md#встановіть-програму).
 
 ## Додайте магазин
 
@@ -65,30 +75,13 @@ test https://myshop.com.ua
 
 ## Підключіть клієнт
 
-**Claude Code**
+`horoshop-mcp connect` покаже налаштування для вашої програми, вже з повним шляхом. Наприклад:
 
 ```bash
-claude mcp add horoshop -- horoshop-mcp
+claude mcp add --scope user horoshop -- /full/path/horoshop-mcp
 ```
 
-**Claude Desktop, Cursor та інші клієнти з JSON**
-
-```json
-{
-  "mcpServers": {
-    "horoshop": { "command": "horoshop-mcp" }
-  }
-}
-```
-
-**Codex**, у файлі `~/.codex/config.toml`
-
-```toml
-[mcp_servers.horoshop]
-command = "horoshop-mcp"
-```
-
-Якщо клієнт не знаходить програму, вкажіть повний шлях. Його покаже `which horoshop-mcp`.
+[Інструкція](docs/install.uk.md) має 24 програми: Claude Code, Codex, Gemini CLI, Cursor, VS Code, Windsurf, JetBrains, Zed, LM Studio та інші.
 
 Далі питайте своїми словами:
 
