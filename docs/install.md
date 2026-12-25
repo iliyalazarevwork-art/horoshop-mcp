@@ -15,8 +15,10 @@ Before you start, make a separate administrator for the server in the admin pane
 ## Claude Desktop
 
 1. Download [horoshop-mcp.mcpb](https://github.com/iliyalazarevwork-art/horoshop-mcp/releases/latest/download/horoshop-mcp.mcpb). It is one file for macOS and Windows.
-2. Open it with a double click. Or in Claude: Settings, Extensions, Advanced settings, Install Extension.
+2. Open it with a double click. Or in Claude open Settings, Desktop app, Manage next to Extensions, and drag the file onto the page.
 3. Press Install. Enter the address of the store, the login and the password.
+
+To change them later, open the same page and click the extension.
 
 Claude keeps the password in the protected storage of the system: Keychain on macOS, Credential Manager on Windows. «Тільки читати» refuses every change of the store.
 

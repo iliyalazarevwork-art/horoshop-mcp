@@ -26,7 +26,7 @@ impl StoreConf {
     /// What a person does when the store does not accept the login.
     pub fn fix(&self) -> &'static str {
         if self.from_env {
-            "Correct them in the settings of the AI program. In Claude Desktop: Settings, Extensions, this extension"
+            "Correct them in the settings of the AI program. In Claude Desktop: Settings, Desktop app, Extensions, this extension"
         } else {
             "Run: horoshop-mcp login"
         }
