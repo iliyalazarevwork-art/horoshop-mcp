@@ -150,11 +150,11 @@ async fn export(c: &Ctx, a: &Args) -> Result<Value> {
     }
     let included: Vec<String> = a.strs("includedParams").iter().map(|n| field(n)).collect();
     let mut excluded = a.strs("excludedParams");
-    if included.is_empty() {
-        if a.bool("lite") != Some(false) {
-            excluded.extend(HEAVY.iter().map(|h| h.to_string()));
-        }
-    } else {
+    let lite = included.is_empty() && a.bool("lite") != Some(false);
+    if lite {
+        excluded.extend(HEAVY.iter().map(|h| h.to_string()));
+    }
+    if !included.is_empty() {
         p.insert("includedParams".into(), json!(included));
     }
     if !excluded.is_empty() {
@@ -172,6 +172,11 @@ async fn export(c: &Ctx, a: &Args) -> Result<Value> {
             p.retain(|k, _| k == "article" || included.iter().any(|f| f == k));
         }
     }
+    Ok(page(list, &included, lite, offset, limit))
+}
+
+/// An empty field is not in the answer. So the answer names the fields that are missing for another reason.
+fn page(list: Vec<Value>, included: &[String], lite: bool, offset: i64, limit: i64) -> Value {
     let count = list.len() as i64;
     let absent: Vec<&String> = included.iter().filter(|f| count > 0 && !list.iter().any(|p| p.get(f.as_str()).is_some())).collect();
     let mut out = json!({ "count": count });
@@ -181,8 +186,11 @@ async fn export(c: &Ctx, a: &Args) -> Result<Value> {
     if !absent.is_empty() {
         out["notReturned"] = json!({ "fields": absent, "why": "No product has a value, or the store has no field with this name" });
     }
+    if lite && count > 0 {
+        out["leftOut"] = json!({ "fields": HEAVY, "why": "Long texts. They can be full in the store: lite:false brings them" });
+    }
     out["products"] = Value::Array(list);
-    Ok(out)
+    out
 }
 
 async fn list_products(c: &Ctx, a: &Args) -> Result<Value> {
@@ -654,6 +662,16 @@ mod tests {
         let mut p = json!({"characteristics":{"a":{"id":1,"value":{"ua":"Червоний","ru":""}},"b":{"ua":""},"c":[{"ua":"x","ru":"x"},{"ua":"y","ru":"z"}],"d":"5","e":[]}});
         tidy(&mut p);
         assert_eq!(p["characteristics"], json!({"a":"Червоний","c":["x",{"ua":"y","ru":"z"}],"d":"5"}));
+    }
+
+    #[test]
+    fn an_answer_names_the_long_texts_that_it_left_out() {
+        let list = || vec![json!({ "article": "A" })];
+        assert_eq!(page(list(), &[], true, 0, 20)["leftOut"]["fields"], json!(["description", "marketplace_description"]));
+        assert!(page(list(), &[], false, 0, 20).get("leftOut").is_none());
+        let asked = page(list(), &["description".to_string()], false, 0, 20);
+        assert_eq!(asked["notReturned"]["fields"], json!(["description"]));
+        assert!(asked.get("leftOut").is_none());
     }
 
     #[test]
