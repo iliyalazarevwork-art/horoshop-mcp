@@ -20,6 +20,7 @@ pub mod records;
 pub mod search;
 pub mod setup;
 pub mod shop;
+pub mod storefront;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Access {
@@ -111,6 +112,7 @@ const MODULES: &[&[Op]] = &[
     order_admin::OPS,
     catalog::OPS,
     shop::OPS,
+    storefront::OPS,
     shop::checkout::OPS,
     shop::hooks::OPS,
     records::OPS,
