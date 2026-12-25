@@ -115,3 +115,5 @@ Each operation runs on a test store: a read, a dry run, a real write, a second r
 1. Set the version in `Cargo.toml`, run `cargo check`, and write in `CHANGELOG.md` under `## <version>` what changed.
 2. Run two workflows by hand. «Release» builds and checks every file and publishes nothing. «Install guide» runs the commands of `docs/install.md` in the real programs.
 3. `git tag v<version>`, then `git push origin v<version>`. The workflow «Release» publishes the files with the notes from the changelog.
+
+Sometimes GitHub has no free Mac and cancels that job after 15 minutes. Nothing is published then. Run `gh run rerun <id> --failed`: the finished programs stay, only the rest runs again.
