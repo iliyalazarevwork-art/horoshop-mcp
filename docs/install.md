@@ -9,6 +9,7 @@ Before you start, make a separate administrator for the server in the admin pane
 - [Programs with a command](#programs-with-a-command): Claude Code, Codex, Gemini CLI, Qwen Code, OpenCode, Cline CLI, GitHub Copilot CLI
 - [Programs with a JSON file](#programs-with-a-json-file): Cursor, VS Code, Windsurf, Kiro, Warp, LM Studio, Cline, JetBrains and others
 - [Programs with their own format](#programs-with-their-own-format): Zed, Kilo Code, Goose, Hermes, Amp, Crush
+- [Agents with their own rights](#agents-with-their-own-rights)
 - [If something does not work](#if-something-does-not-work)
 - [Update and remove](#update-and-remove)
 
@@ -22,7 +23,7 @@ To change them later, open the same page and click the extension.
 
 Claude keeps the password in the protected storage of the system: Keychain on macOS, Credential Manager on Windows.
 
-Two fields say what Claude may do. «Тільки читати» refuses every change of the store. «Права за розділами» is for exact rules, for example `write,orders:off`. [All levels and sections](../README.md#what-the-ai-may-do).
+Two fields say what Claude may do. «Тільки читати» refuses every change of the store. «Точні права» is for a rule, for example `full,orders:read`: Claude does everything, but it does not change an order. [All levels, sections and tools](../README.md#what-the-ai-may-do).
 
 One extension works with one store. For several stores [install the program](#install-the-program) and use the [JSON file](#programs-with-a-json-file).
 
@@ -177,6 +178,28 @@ args = ["--tools", "compact"]
 
 Your program is not here? Every program with MCP over stdio works. It needs only the command, the full path to `horoshop-mcp`.
 
+## Agents with their own rights
+
+One program can serve several agents. Each agent gets its own name, its own rights and its own line in the settings.
+
+```bash
+horoshop-mcp agent support full,orders:read   # this agent does not change an order
+horoshop-mcp connect --agent support          # the settings for it, ready to copy
+```
+
+The line differs from the usual one in two things: the name of the server and `--agent support`.
+
+```bash
+claude mcp add --scope user horoshop-support -- /full/path/horoshop-mcp --agent support
+```
+
+- `horoshop-mcp agents` opens a page with the rights of every agent, tool by tool.
+- `horoshop-mcp doctor --agent support` checks what this agent sees.
+- Do not leave the usual line `horoshop` in the same program: the AI would use it without the limits.
+- An agent that nobody made does not start.
+
+[How to write a rule](../README.md#what-the-ai-may-do).
+
 ## If something does not work
 
 `horoshop-mcp doctor` checks the settings and the access to every store.
@@ -190,10 +213,10 @@ Your program is not here? Every program with MCP over stdio works. It needs only
 | «Api module is not available» | Ask the support of Horoshop to turn the public API on. The operations of the admin panel work without it |
 | The API does not accept the login, but the panel does | The API needs the «Логін» of the administrator, not the e-mail |
 | The program says that there are too many tools | Add `--tools compact` |
-| The AI says `denied` | The access of the store does not allow it: `horoshop-mcp access` shows and changes it. In Claude Desktop open the page of the extension |
+| The AI says `denied` | A rule does not allow it. The answer names the rule. `horoshop-mcp agents` shows and changes the rules. In Claude Desktop open the page of the extension |
 
 ## Update and remove
 
 To update, run the command of the installation again. For Claude Desktop open the new `.mcpb` file.
 
-To remove, delete the program and two folders: `~/.config/horoshop-mcp` with the stores and `~/.cache/horoshop-mcp` with the sessions. On Windows: `%APPDATA%\horoshop-mcp` and `%LOCALAPPDATA%\horoshop-mcp`.
+To remove, delete the program and two folders: `~/.config/horoshop-mcp` with the stores and the agents, and `~/.cache/horoshop-mcp` with the sessions. On Windows: `%APPDATA%\horoshop-mcp` and `%LOCALAPPDATA%\horoshop-mcp`.

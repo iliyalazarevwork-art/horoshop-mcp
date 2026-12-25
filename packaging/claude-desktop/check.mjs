@@ -39,6 +39,6 @@ const says = async (fields, text) => {
 };
 if (!instructions.includes("repeat the call with dryRun:false")) throw new Error("the empty fields closed the store");
 await says({ read_only: true }, "read-only");
-await says({ access: "write,orders:off" }, "write,orders:off");
+await says({ access: "full,orders:read,admin_banner_create:off" }, "full,orders:read,admin_banner_create:off");
 await says({ access: "write,orders:off", read_only: true }, "read,orders:off");
 console.log("✅ the access of the person reaches the program");

@@ -7,6 +7,7 @@ A fast [MCP](https://modelcontextprotocol.io/) server for stores on [Horoshop](h
 - **One small program.** It is written in Rust. You do not need Node.js or Python.
 - **More than 120 operations**: the public API, the admin panel and the storefront. [The full list](docs/operations.md).
 - **Safe by default.** A write shows the plan first. After a save the server reads the record again.
+- **Rights for each AI.** Read, change or delete: for the store, for a section, for one tool.
 - **Many stores** in one server.
 
 > This is not a product of Horoshop. The admin panel has no public documentation, so its requests can change without notice. Try a new task on a test store first.
@@ -60,7 +61,7 @@ It puts one file into `~/.local/bin` (Windows: `%LOCALAPPDATA%\Programs\horoshop
 ## Add a store
 
 1. In the admin panel of the store make a separate administrator for the server.
-2. Run `horoshop-mcp login`. A page opens on your computer. Enter the address of the store, the login and the password. The login is the «Логін» field, not the e-mail. Choose what the AI may do: only read, or read and change.
+2. Run `horoshop-mcp login`. A page opens on your computer. Enter the address of the store, the login and the password. The login is the «Логін» field, not the e-mail. Choose what the AI may do: only read, read and change, or everything.
 3. Run `horoshop-mcp doctor`. It checks the access.
 
 ```
@@ -93,22 +94,34 @@ Then ask in your own words:
 
 ## What the AI may do
 
-Each store has its access. You choose it when you add the store. Later one command shows it and changes it:
+You give each AI its own rights: for the whole store, for a section or for one tool. For example, an agent for support reads the orders and never changes them.
 
 ```bash
-horoshop-mcp access                                      # show
-horoshop-mcp access myshop read                          # only read
-horoshop-mcp access myshop read,content:write            # read everything, change only pages and SEO
-horoshop-mcp access myshop write,orders:off,customers:off
+horoshop-mcp agents                          # a page with every agent and every tool
+horoshop-mcp agent support full,orders:read  # the same in a terminal
+horoshop-mcp connect --agent support         # what to write in the AI program
 ```
 
-| Level | What works |
-|---|---|
-| `off` | Nothing. The AI does not see this section |
-| `read` | It reads and shows the plan of a change |
-| `write` | It also makes the change |
+![The rights of one agent](docs/images/agents.webp)
 
-The first level is for the whole store. After it come the exceptions, one for a section:
+| Level | Reads | Changes | Deletes |
+|---|:---:|:---:|:---:|
+| `off` | ❌ | ❌ | ❌ |
+| `read` | ✅ | ❌ shows only the plan | ❌ |
+| `write-only` | ❌ | ✅ | ❌ |
+| `write` | ✅ | ✅ | ❌ |
+| `full` | ✅ | ✅ | ✅ |
+
+A rule starts with the level for the whole store. After it come the exceptions. The more exact place wins: a tool, then a section, then the store.
+
+| Rule | What the AI does |
+|---|---|
+| `full,orders:read` | Everything, but it does not change an order |
+| `full,orders:read,update_order_status:write` | The same, and it sets the status of an order |
+| `read,content:write` | Reads everything, changes only pages and SEO |
+| `write,orders:off,customers:off` | Does not see the buyers. Deletes nothing |
+| `off,products:write-only` | Sends products and prices. No data comes back |
+| `off,admin_blog_*:write` | Works only with the blog |
 
 | Section | What is in it |
 |---|---|
@@ -119,11 +132,13 @@ The first level is for the whole store. After it come the exceptions, one for a 
 | `design` | Theme and CSS |
 | `settings` | Settings of the store, payment, delivery, currencies, languages, scripts, webhooks |
 
+- **The lowest limit wins.** A store can have a limit for every AI: `horoshop-mcp access myshop read`. One program can have its own: `--access read`.
+- **A new rule works from the next call.** A tool that you opened appears after a restart of the AI program.
+- **More rights need a person.** The command asks for a yes in a terminal.
 - **People are in two sections.** To hide them from the AI, close `orders` and `customers`.
 - **`settings:write` is almost everything**: the scripts of the site are there. A webhook also needs the section of its event. A new administrator needs `write` in every section.
-- **One AI can have less than the others.** Add `--access read` to its command. The lower of the two limits wins.
-- **Restart the AI program** after a change.
-- **The access works only inside this server.** An AI that runs commands on your computer can open the file with the stores and the password. Let such a program ask you before each command.
+- **Tools for any record**, such as `admin_record_save` and `call_api`, follow the rules of the section that they touch. They do not do the work of a closed tool.
+- **The rights work only inside this server.** An AI that runs commands on your computer can open the files with the rights and the password. Give a limited agent only this server, without a terminal.
 
 ## Choose the tools
 
@@ -140,10 +155,11 @@ The model reads the list of tools at the start of a chat. A short list costs les
 
 ## Safety
 
-- **[Access by section](#what-the-ai-may-do).** Only read, or read and change, for the whole store or for a part of it.
+- **[Rights](#what-the-ai-may-do).** An agent does only what you gave it.
 - **A plan first.** Without `dryRun: false` a write returns «from → to» and changes nothing. The exceptions are the test cart, the sitemap and the file of a feed: they have nothing to plan.
 - **A second read.** After a save the server reads the record again. A lost value is an error, not a success.
 - **A confirmation** for what cannot be taken back or changes many records: a cancelled order, a price of more than 50 products, a change of more than 50 %.
+- **A warning about photos.** Horoshop deletes the old photos of a product when an import brings new ones. The plan says so, and the level `write` does not do it.
 - **Secrets are hidden.** Keys of payment and delivery services do not go to the model.
 - **Only your store.** The server talks to the store, to the photo upload of Horoshop and to the photo addresses that you give. It sends no statistics.
 
@@ -169,8 +185,10 @@ Options of the command line are stronger than the environment.
 | `HOROSHOP_STORES` | | The same JSON as text |
 | `HOROSHOP_DEFAULT_STORE` | `--store` | The store for calls that do not name one |
 | `HOROSHOP_TOOLS` | `--tools` | The set of tools |
-| `HOROSHOP_ACCESS` | `--access` | [What the AI may do](#what-the-ai-may-do) in every store. Default `write` |
-| `HOROSHOP_READ_ONLY` | `--read-only` | `1`: the same as the access `read` |
+| `HOROSHOP_AGENT` | `--agent` | The AI works as this [agent](#what-the-ai-may-do) |
+| `HOROSHOP_AGENTS_FILE` | | JSON file with the agents. Default `~/.config/horoshop-mcp/agents.json` |
+| `HOROSHOP_ACCESS` | `--access` | A limit for this program. Default `full` |
+| `HOROSHOP_READ_ONLY` | `--read-only` | `1`: the same as `--access read` |
 | `HOROSHOP_BASE_URL`, `HOROSHOP_LOGIN`, `HOROSHOP_PASSWORD` | | One store without a file |
 | `HOROSHOP_TOKEN` | | A ready token of the public API instead of a login |
 | `HOROSHOP_MAX_RESPONSE_BYTES` | | The longest answer. Default 40000 |
@@ -187,7 +205,16 @@ The file with the stores:
 }
 ```
 
-Without `access` a store has `write`.
+Without `access` a store has `full`.
+
+The file with the agents has no secrets:
+
+```json
+{
+  "support": { "access": "full,orders:read", "stores": { "second-shop": "off" } },
+  "content": "read,content:write"
+}
+```
 
 ## Move from another server
 

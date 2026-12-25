@@ -10,6 +10,8 @@ src/html.rs           a fast HTML scanner   tags, text, attributes
 src/schema.rs         parameter types       checks the arguments before your function runs
 src/hub.rs            the only door         store, access, dryRun default, pick
 src/access.rs         what the AI may do    levels, sections of a store, the rule as text
+src/agents.rs         who sets the limits   the program, the agent, the store
+src/rules_page.rs     `horoshop-mcp agents` the page with the rights, names of tools in src/ops/uk.rs
 ```
 
 ## The pattern
@@ -41,7 +43,7 @@ async fn brand_title_set(c: &Ctx, a: &Args) -> Result<Value> {
 }
 ```
 
-`op!(Read|Write|Destructive "name", "Title", "about", "words", [params], function)`. `Read` changes nothing and has no `DRY`. `Write` changes data. `Destructive` deletes, or cannot be taken back, or changes many records. Every `Write` and `Destructive` has `DRY`. Then add `your_module::OPS` to `MODULES` and `pub mod your_module;`.
+`op!(Read|Write|Destructive|Delete "name", "Title", "about", "words", [params], function)`. `Read` changes nothing and has no `DRY`. `Write` changes data. `Destructive` changes many records, or nobody can take it back. `Delete` removes records for good. All three have `DRY`. Then add `your_module::OPS` to `MODULES`, `pub mod your_module;`, and the Ukrainian name of the operation to `src/ops/uk.rs`.
 
 Parameter types: `T::Str, Int, Num, Bool, Id, Any, Map, Enum(&["a"]), IntEnum(&[0,1]), List(&T::Str), Many(&T::Int)` (one value or a list), `Obj(PARAMS)`. The check is done before your function: unknown names, missing names and wrong types never reach you. An `Id` arrives as text.
 
@@ -85,7 +87,12 @@ Parameter types: `T::Str, Int, Num, Bool, Id, Any, Map, Enum(&["a"]), IntEnum(&[
 6. **Code**: English, small functions, guard clauses first, no `unwrap()` outside tests, no `unsafe`, no new dependencies, no copy of a helper. Comments say why, not what. `cargo fmt` sets the form.
 7. **Do not copy text or code of another server.** Read it for facts about the panel: addresses, field names, traps. Write your own.
 8. Pure parts (parsers, plans, checks) have unit tests on small samples in the same file. A test checks what a person gets.
-9. **The access has no way around it.** The group of an operation gives its section (`access::of_group`). When the arguments decide what it touches, add `.reach(function)` after `op!(…)`: `records.rs` takes the section of the record. A value of the model goes into an address only through `query_encode`.
+9. **The rights have no way around them.** The hub checks each call before your function runs. The operation only says what it needs:
+   - the section: its group gives it (`access::of_group`). `.touches(&[…])` for another one, `.reach(function, all)` when the arguments decide it, as in `records.rs`;
+   - the right: `Read` reads, `Write` and `Destructive` change, `Delete` deletes. `.need(function, most)` when the arguments decide it;
+   - `c.may(Level::DELETE, "What goes away")?` before the write, when only the content of a call shows it: `catalog_import` takes products from a file.
+
+   A value of the model goes into an address only through `query_encode`.
 10. Ids, prices, statuses: check what the panel really gives, on a test store. Notes of other people can be wrong or old.
 
 ## Check

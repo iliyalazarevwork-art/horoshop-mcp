@@ -2,18 +2,30 @@
 
 ## 0.2.0
 
-You choose what the AI may do in your store: only read, or read and change, for the whole store or for a part of it.
+You choose what each AI may do: in the whole store, in a section or with one tool. For example, an agent that does everything but never changes an order:
 
-- **Levels and sections.** `off`, `read` or `write` for orders, customers, products, content, design and settings. For example `write,orders:off,customers:off`
-- **One command.** `horoshop-mcp access` shows the access and changes it. To give the AI more, a person must answer yes in a terminal
-- **The page of `horoshop-mcp login` asks** what the AI may do
-- **One AI program can have less than the others**: `--access read`. Claude Desktop has a field for it
-- A closed section disappears from the list of tools and from the search
+```bash
+horoshop-mcp agent support full,orders:read
+horoshop-mcp connect --agent support
+```
+
+- **Five levels**: `off`, `read`, `write-only`, `write` (changes, deletes nothing), `full` (also deletes)
+- **Three places**: the whole store, a section (`orders:read`), a tool (`admin_order_update:off`, `*_delete:off`)
+- **Agents.** Each AI works under its own name with its own rights: `--agent support`
+- **A page with all the rights**: `horoshop-mcp agents`. The same in a terminal: `horoshop-mcp agent` and `horoshop-mcp access`
+- A new rule works from the next call. To give more rights, a person answers yes in a terminal
+- The AI does not see a closed tool. The tools for any record follow the same rules
+- **The page of `horoshop-mcp login` and Claude Desktop ask** what the AI may do
 - **The payment method of an order** can be changed: `paymentType` in `horoshop_admin_order_update`
-- The three tools that can run every operation now say that they can delete. AI programs ask a person by this mark
-- An id cannot open another section of the admin panel, and a change of one record cannot move to another
 
-A store that you added before keeps the access `write`. To limit it: `horoshop-mcp access <store> read`. [How the access works](https://github.com/iliyalazarevwork-art/horoshop-mcp#what-the-ai-may-do).
+Fixed:
+
+- **Banners stay on after a take-back of a design change.** In 0.1.0 `horoshop_admin_design_rollback` used the take-back of the admin panel. It switches every banner off and adds empty ones. Now this server writes the old values back by itself. If you used this tool in 0.1.0, check your banners
+- **A warning about photos.** Horoshop deletes the old photos of a product when an import brings new ones. The plan now says so, and the level `write` does not do it
+- An id cannot open another section of the admin panel, and a change of one record cannot move to another
+- The three tools that can run every operation now say that they can delete. AI programs ask a person by this mark
+
+A store that you added before keeps all rights (`full`). To limit it: `horoshop-mcp access <store> read`. [How the rights work](https://github.com/iliyalazarevwork-art/horoshop-mcp#what-the-ai-may-do).
 
 ### Install or update
 
