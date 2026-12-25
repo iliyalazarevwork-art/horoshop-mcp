@@ -5,6 +5,20 @@
 
 use serde_json::{Map, Value, json};
 
+/// The answer of a change for an AI that may not read: what happened, without the data.
+pub fn without_data(v: &Value) -> Value {
+    const SAFE: &[&str] = &["id", "ids", "changeId", "orderId", "order_id", "status", "notSaved"];
+    let mut out: Map<String, Value> = v
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter(|(k, v)| v.is_boolean() || (SAFE.contains(&k.as_str()) && !v.is_object()))
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect();
+    out.insert("hidden".into(), json!("This access only writes, so the data of the store is not here"));
+    Value::Object(out)
+}
+
 /// Keeps the fields that the paths name: `orders.order_id`, `products.title.ua`,
 /// `*.id`. A list on the way is passed through: the path applies to each item.
 /// A name that is not at its level is looked for deeper: `order_id` finds

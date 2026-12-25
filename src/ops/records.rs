@@ -1,6 +1,6 @@
 //! Any record of the admin panel: list, read, change, create, delete.
 
-use super::{Ctx, Op, no_section};
+use super::{Ctx, Op};
 use crate::access::Section;
 use crate::admin::grid::{self, Column};
 use crate::admin::kinds::{self, Delete, Editor, Kind};
@@ -20,9 +20,9 @@ const ENTITY: &str = "Name or number from horoshop_admin_entities, e.g. coupons,
 
 pub const OPS: &[Op] = &[
     op!(Read "horoshop_admin_login_check", "Check the admin login", "Checks that the admin panel accepts the login of this store.", "вхід вход адмінка админка",
-        [], login_check).reach(no_section),
+        [], login_check).touches(&[]),
     op!(Read "horoshop_admin_entities", "Kinds of records", "Every kind of record in the admin panel, with its name for `entity`.",
-        "сутності сущности розділи адмінки разделы список", [], entities).reach(no_section),
+        "сутності сущности розділи адмінки разделы список", [], entities).touches(&[]),
     op!(Read "horoshop_admin_list", "List records",
         "A list of the admin panel: search, filters by column, any page. The store does the filtering, so a search in thousands of rows is fast.",
         "список пошук поиск знайти найти товар купон бренд відгук отзыв",
@@ -33,14 +33,14 @@ pub const OPS: &[Op] = &[
             opt("parent", T::Id, "Only the records under this page"), opt("offset", T::Int, ""), opt("limit", T::Int, "Default 50"),
             opt("page", T::Int, "Page number from 1, instead of offset"), opt("perPage", T::Int, "Rows on a page"), opt("maxRows", T::Int, "The same as limit"),
             opt("langStatus", T::Bool, "Also say which languages have a text. Up to 30 rows"),
-        ], list).reach(section_of),
+        ], list).reach(section_of, Section::EACH),
     op!(Read "horoshop_admin_record_get", "Read a record",
         "The fields of one record: exact field names for horoshop_admin_record_save. Empty fields are only counted. Ask for a part of a big form with `fields`.",
         "прочитати запис прочитать запись поля форма",
         [
             req("entity", T::Id, ENTITY), req("id", T::Id, "Record id, or addnew for an empty form"), opt("parent", T::Id, "Page id, for a new page or article"),
             opt("fields", T::List(&T::Str), "Only the fields whose name has one of these parts, e.g. seo_title"), opt("options", T::Bool, "Add every choice of the select fields"),
-        ], record_get).reach(section_of),
+        ], record_get).reach(section_of, Section::EACH),
     op!(Write "horoshop_admin_record_save", "Change or create a record",
         "Sets any fields of any record. Shows «from → to» first. After the save it reads the record again and says what the store did not keep.",
         "змінити запис изменить запись створити создать новий новый зберегти сохранить seo текст бренд купон",
@@ -50,13 +50,13 @@ pub const OPS: &[Op] = &[
             opt("append", T::Map, "Field name → text to add at the end"), opt("prepend", T::Map, "Field name → text to add at the start"),
             opt("parent", T::Id, "Page id, for a new page or article"), opt("allowNewFields", T::Bool, "Send names that the form does not have"),
             opt("allowPlaceholderLoss", T::Bool, "Allow a new text without the words {PRICE}, {title}"), opt("verbose", T::Bool, "Full long texts in the answer"), DRY,
-        ], record_save).reach(section_of),
-    op!(Destructive "horoshop_admin_record_delete", "Delete records", "Deletes records forever. Check the plan: it shows what goes away.",
+        ], record_save).reach(section_of, Section::EACH),
+    op!(Delete "horoshop_admin_record_delete", "Delete records", "Deletes records forever. Check the plan: it shows what goes away.",
         "видалити запис удалить запись товар бренд купон сторінку",
         [
             req("entity", T::Id, ENTITY), req("ids", T::List(&T::Id), "Record ids"), opt("parent", T::Id, "Page id, when the records are in a tree. Found by itself for pages and articles"),
             opt("withModifications", T::Bool, "Products: delete their variants too"), DRY,
-        ], record_delete).reach(section_of),
+        ], record_delete).reach(section_of, Section::EACH),
 ];
 
 async fn login_check(c: &Ctx, _: &Args) -> Result<Value> {

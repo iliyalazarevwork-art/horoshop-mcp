@@ -1,7 +1,7 @@
 //! Operations about operations: search, call, batch.
 
 use super::{Access, Ctx, Op, search};
-use crate::access::Level;
+use crate::access::State;
 use crate::error::{Error, Kind, Result, bad_args};
 use crate::hub::META;
 use crate::op;
@@ -51,7 +51,7 @@ pub const OPS: &[Op] = &[
 
 async fn find(c: &Ctx, a: &Args) -> Result<Value> {
     let set = c.hub.tool_set();
-    let allowed = |o: &Op| o.group != META && set.allows(o) && c.hub.best(o) > Level::Off;
+    let allowed = |o: &Op| o.group != META && set.allows(o) && c.hub.state(o) > State::Closed;
     let query = a.str("query").unwrap_or("").trim();
     let group = a.str("group").map(str::trim).filter(|g| !g.is_empty());
     if query.is_empty() && group.is_none() {
@@ -71,7 +71,7 @@ async fn find(c: &Ctx, a: &Args) -> Result<Value> {
         .map(|o| {
             let notes: Map<String, Value> =
                 o.params.iter().filter(|p| !p.about.is_empty() && p.name != "dryRun").map(|p| (p.name.to_string(), json!(p.about))).collect();
-            let mut v = json!({ "op": o.signature(), "about": o.about, "access": access(o, c.hub.best(o)) });
+            let mut v = json!({ "op": o.signature(), "about": o.about, "access": access(o, c.hub.state(o)) });
             if !notes.is_empty() {
                 v["params"] = Value::Object(notes);
             }
@@ -81,18 +81,14 @@ async fn find(c: &Ctx, a: &Args) -> Result<Value> {
     Ok(json!({ "operations": ops }))
 }
 
-fn access(o: &Op, best: Level) -> &'static str {
-    match o.access {
-        Access::Read => "read",
-        _ if best < Level::Write => {
-            if o.has_dry_run() {
-                "only the plan"
-            } else {
-                "refused"
-            }
-        }
-        Access::Write => "write",
-        Access::Destructive => "destructive",
+fn access(o: &Op, state: State) -> &'static str {
+    match (o.access, state) {
+        (Access::Read, _) => "read",
+        (_, State::PlanOnly) => "only the plan",
+        (_, State::Blind) => "write without a plan: dryRun:false",
+        (Access::Write, _) => "write",
+        (Access::Destructive, _) => "destructive",
+        (Access::Delete, _) => "deletes",
     }
 }
 
@@ -119,7 +115,7 @@ async fn call(c: &Ctx, a: &Args) -> Result<Value> {
     let op = target(c, a.need("op")?)?;
     let args = with_common(a.map("args").cloned().unwrap_or_default(), a.str("store"), a.get("pick"));
     // The future of a call contains the future of a call: the box ends the recursion.
-    let run: futures_util::future::BoxFuture<'_, _> = Box::pin(c.hub.run(op, args));
+    let run: futures_util::future::BoxFuture<'_, _> = Box::pin(c.hub.run(op, args, Some(c.op)));
     Ok(run.await?.value)
 }
 
@@ -203,7 +199,7 @@ async fn run_step(c: &Ctx, s: &Step, done: &Map<String, Value>) -> Result<Value>
     let one = |item: Option<Value>| async move {
         let args = fill(&Value::Object(s.args.clone()), done, item.as_ref())?;
         let args = args.as_object().cloned().unwrap_or_default();
-        let run: futures_util::future::BoxFuture<'_, _> = Box::pin(c.hub.run(op, args));
+        let run: futures_util::future::BoxFuture<'_, _> = Box::pin(c.hub.run(op, args, Some(c.op)));
         Ok::<_, Error>(run.await?.value)
     };
     let Some(each) = &s.each else { return one(None).await };

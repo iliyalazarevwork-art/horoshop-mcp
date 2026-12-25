@@ -1,12 +1,14 @@
 //! The command line: the options and the commands for a person in a terminal.
 
-use crate::access::{Rights, Section};
-use crate::config::{self, Config, Overrides, StoreConf};
+use crate::agents;
+use crate::config::{self, Config, Overrides};
 use crate::error::{Error, Kind, Result, bad_args, internal};
 use crate::hub::Hub;
-use crate::{connect, docs, login, mcp, ops};
+use crate::{connect, docs, login, mcp, ops, rules_page};
 use serde_json::{Map, Value};
 use std::path::Path;
+
+mod rights;
 
 const HELP: &str = "\
 horoshop-mcp: a fast MCP server for Horoshop stores
@@ -16,24 +18,35 @@ Usage:
   horoshop-mcp login [name] [address]         Add a store: opens a page on this computer
   horoshop-mcp connect                        Print what to write in Claude, Cursor and other programs
   horoshop-mcp doctor                         Check the settings and the access to every store
-  horoshop-mcp access [store] [rule]          Show or change what the AI may do in a store
+  horoshop-mcp agents                         Open a page: what each agent and each tool may do
+  horoshop-mcp agent [name] [rule]            The same in the terminal: show, make or change an agent
+  horoshop-mcp access [store] [rule]          What every AI may do in a store
   horoshop-mcp ops [words]                    List the operations, or find them by words
   horoshop-mcp call <operation> ['<json>']    Run one operation and print the answer
 
 Options:
   --tools <set>      What the client sees: all (default), compact, or groups and names:
                      orders,catalog. compact is 3 tools that reach every operation
-  --access <rule>    What the AI may do in every store: read, write, off, or a level for
-                     the store and then the exceptions: read,content:write
+  --agent <name>     The AI works as this agent and gets its rights
+  --access <rule>    A limit for this program only
   --read-only        The same as --access read
   --store <name>     The store for the calls that do not name one
   --stores <file>    JSON file with the stores instead of the usual one
   -h, --help         This text
   -V, --version      The version
 
-The environment has the same settings: HOROSHOP_TOOLS, HOROSHOP_ACCESS,
-HOROSHOP_READ_ONLY, HOROSHOP_DEFAULT_STORE, HOROSHOP_STORES_FILE. An option is stronger.
-A store has its own access too. The lower of the two wins.";
+A rule is a level for the whole store, then the exceptions for sections and tools:
+  read,content:write                    reads everything, changes only pages and SEO
+  full,orders:read                      does everything, but never changes an order
+  write,admin_banner_create:off         one tool is closed
+  off,admin_blog_*:write                only the blog
+Levels: off, read, write-only, write (changes, deletes nothing), full (also deletes).
+Sections: orders, customers, products, content, design, settings. Tools: horoshop-mcp ops.
+A rule without the first level changes only what it names: horoshop-mcp agent bot orders:off
+The store, the agent and the program can each have a rule. The lowest one wins.
+
+The environment has the same settings: HOROSHOP_TOOLS, HOROSHOP_AGENT, HOROSHOP_ACCESS,
+HOROSHOP_READ_ONLY, HOROSHOP_DEFAULT_STORE, HOROSHOP_STORES_FILE. An option is stronger.";
 
 #[derive(Debug, PartialEq)]
 enum Command {
@@ -46,6 +59,9 @@ enum Command {
     Doctor,
     /// The words after the command: the store, then the rule.
     Access(Vec<String>),
+    /// The name of an agent, then the rule.
+    Agent(Vec<String>),
+    Agents,
     Ops {
         words: String,
         markdown: bool,
@@ -80,6 +96,7 @@ fn parse(args: impl IntoIterator<Item = String>) -> Result<(Command, Overrides)>
             "--store" => o.store = Some(value()?),
             "--stores" => o.stores_file = Some(value()?),
             "--access" => o.access = Some(value()?),
+            "--agent" => o.agent = Some(value()?),
             "--read-only" => o.read_only = true,
             "--markdown" => markdown = true,
             _ => return Err(usage(format!("There is no option {name}"))),
@@ -92,6 +109,8 @@ fn parse(args: impl IntoIterator<Item = String>) -> Result<(Command, Overrides)>
         Some("connect") => Command::Connect,
         Some("doctor") => Command::Doctor,
         Some("access") => Command::Access(words.by_ref().collect()),
+        Some("agent") => Command::Agent(words.by_ref().collect()),
+        Some("agents") => Command::Agents,
         Some("ops") => Command::Ops { words: words.by_ref().collect::<Vec<_>>().join(" "), markdown },
         Some("call") => Command::Call { op: words.next().ok_or_else(|| usage("call needs the name of an operation"))?, args: words.next() },
         Some("help") => Command::Help,
@@ -115,11 +134,18 @@ pub async fn run(args: impl IntoIterator<Item = String>) -> Result<()> {
         Command::Serve => mcp::serve(Hub::new(Config::load(&o)?)?).await.map_err(|e| internal(e.to_string())),
         Command::Login { name, address } => login::run(name.as_deref(), address.as_deref()).await,
         Command::Connect => {
-            print!("{}", connect::text(&connect::program()));
+            // A wrong name is an error here and not in the AI program.
+            let agent = o.agent.as_deref().map(|name| agents::find(&agents::file(), name)).transpose()?;
+            print!("{}", connect::text(&connect::program(), agent.as_ref().map(|a| a.name.as_str())));
             Ok(())
         }
         Command::Doctor => doctor(&o).await,
-        Command::Access(words) => access(&Config::load(&o)?, &words),
+        Command::Access(words) => rights::access(&Config::without_agent(&o)?, &words),
+        Command::Agent(words) => rights::agent(&words, o.store.as_deref(), &Config::without_agent(&o)?.stores),
+        Command::Agents => {
+            rights::a_person_is_here("The page can give an AI more rights")?;
+            rules_page::run(&Config::without_agent(&o)?).await
+        }
         Command::Ops { markdown: true, .. } => {
             print!("{}", docs::operations());
             Ok(())
@@ -175,62 +201,6 @@ fn no_store() -> Error {
     Error::new(Kind::Config, "There is no store yet").hint("horoshop-mcp login")
 }
 
-/// Shows what the AI may do in the stores, or changes it for one of them.
-fn access(conf: &Config, words: &[String]) -> Result<()> {
-    if conf.stores.is_empty() {
-        return Err(no_store());
-    }
-    let named = words.first().and_then(|w| conf.stores.iter().find(|s| &s.name == w));
-    let rule = &words[usize::from(named.is_some())..];
-    // One store needs no name.
-    let store = named.or_else(|| conf.stores.first().filter(|_| conf.stores.len() == 1));
-    match store {
-        Some(s) if rule.is_empty() => show_access(s),
-        Some(s) => set_access(conf, s, Rights::parse(&rule.join(","))?)?,
-        None if rule.is_empty() => conf.stores.iter().for_each(|s| println!("{} {}: {}", s.name, s.base, s.access)),
-        None => return Err(usage(format!("Say which store: {}", config::names(&conf.stores)))),
-    }
-    Ok(())
-}
-
-fn show_access(s: &StoreConf) {
-    println!("{} {}: {}\n", s.name, s.base, s.access);
-    for x in Section::ALL {
-        println!("  {:<10} {:<6} {}", x.name(), s.access.level(*x).name(), x.about());
-    }
-    println!("\nChange it: horoshop-mcp access {} read,content:write", s.name);
-    println!("Levels: off, read, write. The first one is for the whole store, then the exceptions.");
-}
-
-fn set_access(conf: &Config, s: &StoreConf, new: Rights) -> Result<()> {
-    let path = Path::new(&conf.source);
-    if !path.is_file() {
-        return Err(
-            Error::new(Kind::Config, format!("The stores come from {}, not from a file", conf.source)).hint("Set the access there, or set HOROSHOP_ACCESS")
-        );
-    }
-    if new.and(s.access) != new {
-        a_person_agrees(&format!("The AI gets more rights in «{}»: {} → {new}", s.name, s.access))?;
-    }
-    config::save_access(path, &s.name, new)?;
-    println!("{}: {new}. Restart the AI program, so that it uses the new access", s.name);
-    Ok(())
-}
-
-/// An AI with a terminal can run this command too, and it must not open a store for itself.
-fn a_person_agrees(what: &str) -> Result<()> {
-    use std::io::{IsTerminal, stdin};
-    let mut answer = String::new();
-    if stdin().is_terminal() {
-        eprint!("{what}. Do you agree? yes or no: ");
-        stdin().read_line(&mut answer).map_err(|e| internal(e.to_string()))?;
-    }
-    match answer.trim().to_lowercase().as_str() {
-        "y" | "yes" | "так" | "да" => Ok(()),
-        _ => Err(Error::new(Kind::Denied, format!("{what}. Nobody agreed, nothing changed")).hint("A person runs this command in a terminal and answers yes")),
-    }
-}
-
 /// Says in words what works and what does not. Fails when a store has a problem.
 async fn doctor(o: &Overrides) -> Result<()> {
     let conf = Config::load(o)?;
@@ -243,6 +213,9 @@ async fn doctor(o: &Overrides) -> Result<()> {
     let tools = mcp::tools(&hub);
     let bytes: usize = tools.iter().map(|t| t.to_string().len()).sum();
     println!("Tools: {} ({} KB)", tools.len(), bytes / 1000);
+    if let Some(name) = hub.agent() {
+        println!("The agent: {name}");
+    }
     if hub.stores().is_empty() {
         return Err(no_store());
     }
@@ -296,5 +269,9 @@ mod tests {
         assert_eq!(p("call orders_get {}").unwrap().0, Command::Call { op: "orders_get".into(), args: Some("{}".into()) });
         assert_eq!(p("login shop https://a.ua").unwrap().0, Command::Login { name: Some("shop".into()), address: Some("https://a.ua".into()) });
         assert_eq!(p("call x --help").unwrap().0, Command::Help);
+        assert_eq!(p("agent support full,orders:read").unwrap().0, Command::Agent(vec!["support".into(), "full,orders:read".into()]));
+        let (command, o) = p("agent support orders:off --store shop").unwrap();
+        assert_eq!((command, o.store.as_deref()), (Command::Agent(vec!["support".into(), "orders:off".into()]), Some("shop")));
+        assert_eq!(p("--agent support --tools compact").unwrap().1.agent.as_deref(), Some("support"));
     }
 }

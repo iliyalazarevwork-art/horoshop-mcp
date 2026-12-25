@@ -3,10 +3,10 @@
 //! One list feeds everything: the tools of the MCP server, the search, the batch,
 //! the command line and the documentation.
 
-use crate::access::{self, Section};
+use crate::access::{self, Level, Section};
 use crate::admin::Admin;
 use crate::error::Result;
-use crate::hub::Hub;
+use crate::hub::{Hub, META};
 use crate::output;
 use crate::schema::{Args, DRY, Param, object_schema, signature};
 use crate::store::Store;
@@ -43,18 +43,39 @@ pub mod storefront;
 pub mod templates;
 pub mod texts;
 pub mod tracking;
+pub mod uk;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Access {
     Read,
     Write,
-    /// Deletes data or changes many records at once.
+    /// Changes many records at once, or nobody can take it back.
     Destructive,
+    /// Removes records forever.
+    Delete,
+}
+
+impl Access {
+    pub fn right(self) -> Level {
+        match self {
+            Access::Read => Level::READ,
+            Access::Write | Access::Destructive => Level::WRITE_ONLY,
+            Access::Delete => Level::DELETE,
+        }
+    }
 }
 
 pub type Run = for<'a> fn(&'a Ctx, &'a Args) -> BoxFuture<'a, Result<Value>>;
-/// The sections of the store that one call touches.
-pub type Reach = fn(&Args) -> Result<&'static [Section]>;
+
+/// The sections of the store that a call touches.
+pub enum Reach {
+    /// The section of the group.
+    Group,
+    /// Always the same ones.
+    Fixed(&'static [Section]),
+    /// The arguments decide. The list has every answer that is possible.
+    ByArgs(fn(&Args) -> Result<&'static [Section]>, &'static [&'static [Section]]),
+}
 
 pub struct Op {
     pub name: &'static str,
@@ -67,13 +88,15 @@ pub struct Op {
     /// Words of people for the search, in Ukrainian and Russian.
     pub words: &'static str,
     pub run: Run,
-    /// For an operation whose arguments decide what it touches, and not its group.
-    pub reach: Option<Reach>,
+    pub reach: Reach,
+    /// The right that a real run needs, when the arguments decide it and not `access`.
+    pub need: Option<Need>,
 }
 
-/// For an operation that touches no data of the store.
-pub fn no_section(_: &Args) -> Result<&'static [Section]> {
-    Ok(&[])
+pub struct Need {
+    of: fn(&Args) -> Level,
+    /// The most that a call can need.
+    most: Level,
 }
 
 /// What an operation can use.
@@ -83,6 +106,10 @@ pub struct Ctx {
     pub hub: Arc<Hub>,
     /// The caller named the fields of the answer.
     pub picked: bool,
+    /// The operation that runs. Another one that it starts gets no more than its own rule gives.
+    pub op: &'static Op,
+    /// What this call may do.
+    pub level: Level,
 }
 
 impl Ctx {
@@ -92,6 +119,11 @@ impl Ctx {
 
     pub fn admin(&self) -> &Admin {
         &self.store().admin
+    }
+
+    /// Asks for one more right, when only the content of a call shows that it needs it.
+    pub fn may(&self, need: Level, what: &str) -> Result<()> {
+        if self.level.has(need) { Ok(()) } else { Err(self.hub.refusal(self.op, &self.store().name, need, what)) }
     }
 
     /// Takes the empty fields out of the records: a third of a product says nothing.
@@ -129,7 +161,8 @@ macro_rules! op {
             params: &[$($param),*],
             words: $words,
             run: |c, a| Box::pin($crate::ops::forward(c, a, $func)),
-            reach: None,
+            reach: $crate::ops::Reach::Group,
+            need: None,
         }
     };
     ($access:ident $name:literal, $title:literal, $about:expr, $words:literal, [$($param:expr),* $(,)?], $run:path) => {
@@ -142,7 +175,8 @@ macro_rules! op {
             params: &[$($param),*],
             words: $words,
             run: |c, a| Box::pin($run(c, a)),
-            reach: None,
+            reach: $crate::ops::Reach::Group,
+            need: None,
         }
     };
 }
@@ -196,14 +230,78 @@ pub fn find(name: &str) -> Option<&'static Op> {
 }
 
 impl Op {
-    pub const fn reach(mut self, reach: Reach) -> Op {
-        self.reach = Some(reach);
+    pub const fn touches(mut self, sections: &'static [Section]) -> Op {
+        self.reach = Reach::Fixed(sections);
         self
+    }
+
+    pub const fn reach(mut self, by: fn(&Args) -> Result<&'static [Section]>, all: &'static [&'static [Section]]) -> Op {
+        self.reach = Reach::ByArgs(by, all);
+        self
+    }
+
+    pub const fn need(mut self, of: fn(&Args) -> Level, most: Level) -> Op {
+        self.need = Some(Need { of, most });
+        self
+    }
+
+    /// The name as a person writes it in a rule.
+    pub fn short(&self) -> &'static str {
+        self.name.strip_prefix("horoshop_").unwrap_or(self.name)
     }
 
     /// The sections that a call with these arguments touches.
     pub fn sections(&self, a: &Args) -> Result<&'static [Section]> {
-        self.reach.map_or_else(|| Ok(access::of_group(self.group)), |f| f(a))
+        match self.reach {
+            Reach::ByArgs(by, _) => by(a),
+            _ => Ok(self.always()),
+        }
+    }
+
+    /// The sections that every call touches. Empty when the arguments decide.
+    pub fn always(&self) -> &'static [Section] {
+        match self.reach {
+            Reach::Group => access::of_group(self.group),
+            Reach::Fixed(sections) => sections,
+            Reach::ByArgs(..) => &[],
+        }
+    }
+
+    /// Every list of sections that a call can touch.
+    pub fn reaches(&self) -> Vec<&'static [Section]> {
+        match self.reach {
+            Reach::ByArgs(_, all) => all.to_vec(),
+            _ => vec![self.always()],
+        }
+    }
+
+    /// True for a tool that can do the work of other tools: any record, any function, any operation.
+    pub fn works_with_any(&self) -> bool {
+        matches!(self.reach, Reach::ByArgs(..)) || self.starts_others()
+    }
+
+    /// The call and the batch. Every operation that they start has a check of its own.
+    pub fn starts_others(&self) -> bool {
+        self.group == META && self.access != Access::Read
+    }
+
+    /// The right that this call needs. The plan of a change only reads.
+    pub fn needs(&self, a: &Args) -> Level {
+        if self.access == Access::Read || (self.has_dry_run() && a.dry()) {
+            return Level::READ;
+        }
+        self.need.as_ref().map_or(self.access.right(), |n| (n.of)(a))
+    }
+
+    /// Every right that some call of this tool needs. More than that gives it nothing.
+    pub fn uses(&self) -> Level {
+        let most = if self.starts_others() { Level::FULL } else { self.need.as_ref().map_or(self.access.right(), |n| n.most) };
+        most.or(Level::READ)
+    }
+
+    /// True when it shows a plan before the change. The call and the batch pass the plans of others on.
+    pub fn has_plan(&self) -> bool {
+        self.has_dry_run() || self.group == META
     }
 
     pub fn param(&self, name: &str) -> Option<&Param> {

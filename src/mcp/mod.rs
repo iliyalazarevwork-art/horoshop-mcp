@@ -6,9 +6,9 @@
 
 mod prompts;
 
-use crate::access::{Level, Rights};
+use crate::access::{Level, Rights, State};
 use crate::error::Kind;
-use crate::hub::{Hub, META};
+use crate::hub::Hub;
 use crate::ops::{self, Access, Op};
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
@@ -51,17 +51,18 @@ const PLAN_FIRST: &str = "A write shows the plan first (dryRun is true by defaul
 /// What the model may do, in as few words as the settings allow.
 fn access(hub: &Hub) -> String {
     let all: Vec<(&str, Rights)> = hub.stores().iter().map(|s| (s.name.as_str(), hub.rights(s))).collect();
-    let first = all.first().map_or(hub.options.access, |(_, r)| *r);
+    let first = all.first().map_or_else(|| hub.options.access.clone(), |(_, r)| r.clone());
     let same = all.iter().all(|(_, r)| *r == first);
+    let who = hub.agent().map(|a| format!("You are the agent «{a}». ")).unwrap_or_default();
     if same && first == Rights::FULL {
-        return PLAN_FIRST.into();
+        return format!("{who}{PLAN_FIRST}");
     }
-    if same && first == Rights::same(Level::Read) {
-        return "This server is read-only. A write only shows its plan, dryRun:false is refused.".into();
+    if same && first == Rights::same(Level::READ) {
+        return format!("{who}This server is read-only. A write only shows its plan, dryRun:false is refused.");
     }
     let rules = if same { first.to_string() } else { all.iter().map(|(name, r)| format!("{name} = {r}")).collect::<Vec<_>>().join("; ") };
     format!(
-        "Access that the person gave you: {rules}. The first word is for the whole store, then the exceptions. off: closed. read: data and the plan of a change. write: changes too. Only the person can change the access.\n- {PLAN_FIRST}"
+        "{who}Access that the person gave you: {rules}. The first word is for the whole store, then the exceptions for sections and tools. off: closed. read: data and the plan of a change. write-only: changes without the data and without a plan. write: reads and changes. full: also deletes. Do not look for another way to a closed action: say that it is closed. Only the person can change the access.\n- {PLAN_FIRST}"
     )
 }
 
@@ -91,12 +92,12 @@ pub fn instructions(hub: &Hub) -> String {
 }
 
 fn tool(hub: &Hub, op: &Op, stores: &[&str]) -> Value {
-    let write = op.access != Access::Read;
-    let saves = hub.best(op) == Level::Write;
-    let limit = match write && !saves {
-        false => "",
-        true if op.has_dry_run() || op.group == META => " The access is read-only: only the plan works.",
-        true => " The access is read-only, so it is refused.",
+    let state = hub.state(op);
+    let saves = op.access != Access::Read && state > State::PlanOnly;
+    let limit = match state {
+        State::PlanOnly => " The access lets it only show the plan.",
+        State::Blind if op.has_dry_run() => " The access lets it only change: pass dryRun:false, there is no plan.",
+        _ => "",
     };
     json!({
         "name": op.name,
@@ -105,18 +106,19 @@ fn tool(hub: &Hub, op: &Op, stores: &[&str]) -> Value {
         "inputSchema": op.schema(stores),
         "annotations": {
             "title": op.title,
-            "readOnlyHint": !write || !saves,
-            "destructiveHint": op.access == Access::Destructive && saves,
+            "readOnlyHint": !saves,
+            "destructiveHint": matches!(op.access, Access::Destructive | Access::Delete) && saves,
             "openWorldHint": true,
         },
     })
 }
 
 pub fn tools(hub: &Hub) -> Vec<Value> {
-    let names: Vec<&str> = hub.stores().iter().map(|s| s.name.as_str()).collect();
+    let stores = hub.stores();
+    let names: Vec<&str> = stores.iter().map(|s| s.name.as_str()).collect();
     let several = if names.len() > 1 { names.as_slice() } else { &[] };
     // A closed section takes no place in the list. The instructions say that it is closed.
-    ops::all().filter(|o| hub.tool_set().lists(o) && hub.best(o) > Level::Off).map(|o| tool(hub, o, several)).collect()
+    ops::all().filter(|o| hub.tool_set().lists(o) && hub.state(o) > State::Closed).map(|o| tool(hub, o, several)).collect()
 }
 
 /// The protocol version of a request. None: the older generation.
@@ -184,7 +186,7 @@ async fn call(hub: &Arc<Hub>, params: &Value) -> Result<Value, Rpc> {
         Ok(op) => op,
         Err(e) => return Err(Rpc::new(BAD_PARAMS, e.to_string())),
     };
-    let (text, failed) = match hub.run(op, args).await {
+    let (text, failed) = match hub.run(op, args, None).await {
         Ok(a) => (hub.render(&a), false),
         Err(e) => {
             if e.kind == Kind::Internal {
@@ -358,11 +360,11 @@ mod tests {
 
     #[test]
     fn a_read_only_server_never_asks_the_model_to_write() {
-        let h = hub(ONE, |o| o.access = Rights::same(Level::Read));
+        let h = hub(ONE, |o| o.access = Rights::same(Level::READ));
         assert!(!instructions(&h).contains("repeat the call"));
         for t in tools(&h) {
             let op = ops::find(t["name"].as_str().unwrap()).unwrap();
-            assert_eq!(t["description"].as_str().unwrap().contains("The access is read-only"), op.access != Access::Read, "{}", op.name);
+            assert_eq!(t["description"].as_str().unwrap().contains("only show the plan"), op.access != Access::Read, "{}", op.name);
             assert_eq!((&t["annotations"]["readOnlyHint"], &t["annotations"]["destructiveHint"]), (&json!(true), &json!(false)));
         }
     }
@@ -383,7 +385,7 @@ mod tests {
         let of = |name: &str| list.iter().find(|t| t["name"] == name);
         assert!(of("horoshop_orders_get").is_none() && of("horoshop_cart_get").is_none(), "orders are closed");
         assert!(of("horoshop_catalog_export").is_some() && of("horoshop_admin_list").is_some());
-        let plan_only = |name: &str| of(name).unwrap()["description"].as_str().unwrap().contains("only the plan works");
+        let plan_only = |name: &str| of(name).unwrap()["description"].as_str().unwrap().contains("only show the plan");
         assert!(plan_only("horoshop_catalog_import") && !plan_only("horoshop_admin_page_create"));
         // It can save a page, so a client must not take it for a harmless one.
         assert_eq!(of("horoshop_admin_record_save").unwrap()["annotations"]["readOnlyHint"], false);
@@ -394,9 +396,9 @@ mod tests {
     fn stores_with_different_access_are_named_one_by_one() {
         let h = hub(r#"{"a":{"baseUrl":"https://a.ua","access":"read"},"b":{"baseUrl":"https://b.ua"}}"#, |_| ());
         let text = instructions(&h);
-        assert!(text.contains("a = read; b = write"), "{text}");
+        assert!(text.contains("a = read; b = full"), "{text}");
         let import = tools(&h).into_iter().find(|t| t["name"] == "horoshop_catalog_import").unwrap();
-        assert!(!import["description"].as_str().unwrap().contains("read-only"), "it works in the store b");
+        assert!(!import["description"].as_str().unwrap().contains("only show the plan"), "it works in the store b");
     }
 
     #[tokio::test]

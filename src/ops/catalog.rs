@@ -3,7 +3,7 @@
 use super::orders::will_send;
 use super::shop::import_report;
 use super::{Ctx, Op};
-use crate::access::Section;
+use crate::access::{Level, Section};
 use crate::error::{Kind, Result, bad_args, not_found};
 use crate::op;
 use crate::output::short;
@@ -20,6 +20,8 @@ const PAGE: i64 = 500;
 const PARALLEL: usize = 4;
 /// HTML of these fields is 90 % of a full export.
 const HEAVY: &[&str] = &["description", "marketplace_description"];
+/// The fields with photos.
+const GALLERIES: &[&str] = &["images", "gallery_common", "gallery_360", "gallery"];
 /// The import gives these fields a shape of their own, so «was» has no direct comparison.
 const STRUCTURE: &[&str] = &[
     "images", "gallery_common", "gallery_360", "gallery", "icons", "residues", "price_levels", "alt_parent", "bind_accessories", "bind_accessories_categories",
@@ -65,22 +67,26 @@ pub const OPS: &[Op] = &[
     op!(Destructive "horoshop_catalog_import", "Create or change products",
         "Creates products or changes the ones with the same `article`. A new product needs `title` and `parent`, and it is hidden until \
          display_in_showcase:1 and presence. Characteristics are plain texts by the field names of the category template (horoshop_admin_template_schema). Icons go by title, not by id. \
-         `quantity` does not change the stock: horoshop_admin_product_stock_set does.",
+         `quantity` does not change the stock: horoshop_admin_product_stock_set does. New photos delete the old ones of the product: \
+         images.override:false keeps them.",
         "імпорт товарів импорт товаров створити товар создать змінити опис ціну додати",
         [
-            opt("products", T::List(&T::Map), "e.g. {article, title:{ua,ru}, price, price_old, discount, currency, presence, parent|{id}, description, short_description, seo_title, seo_description, characteristics:{…}, images:{override,links:[…]}, icons:[…]}"),
+            opt("products", T::List(&T::Map), "e.g. {article, title:{ua,ru}, price, price_old, discount, currency, presence, parent|{id}, description, short_description, seo_title, seo_description, characteristics:{…}, images:{links:[…],override:false}, icons:[…]}"),
             opt("productsFile", T::Str, "Absolute path of a JSON file with a list of products, instead of `products`"),
             opt("verbose", T::Bool, "Add the whole log of the store"), DRY,
-        ], import),
+        ], import)
+        // `import` asks for the right to delete by itself: the products can lie in a file.
+        .need(|_| Level::WRITE_ONLY, Level::FULL),
     op!(Destructive "horoshop_catalog_process_images", "Attach uploaded photos",
         "Attaches photos that lie on the FTP in /content/import_images/. Names: <article>@<n>.jpg, <article>@gallery_common@<n>.jpg, <article>@gallery_360@<n>.jpg.",
-        "фото ftp зображення изображения прив'язати", [opt("removePrevImages", T::Bool, "true deletes the old photos of these products, forever"), DRY], process_images),
+        "фото ftp зображення изображения прив'язати", [opt("removePrevImages", T::Bool, "true deletes the old photos of these products, forever. Needs the access full"), DRY], process_images)
+        .need(|a| if a.flag("removePrevImages") { Level::FULL } else { Level::WRITE_ONLY }, Level::FULL),
     op!(Read "horoshop_icons_export", "Stickers", "The stickers of products: id and title.", "стікери стикеры наліпки мітки иконки", [], "icons/export"),
     op!(Read "horoshop_pages_export", "Categories and pages", "The tree of categories and pages: id, parent, title.", "категорії категории розділи разделы дерево сторінки страницы",
-        [opt("parent", T::Int, "Only the children of this page id")], "pages/export").reach(|_| Ok(&[Section::Content])),
+        [opt("parent", T::Int, "Only the children of this page id")], "pages/export").touches(&[Section::Content]),
     op!(Write "horoshop_product_set_import", "Create or change product sets", "Creates sets «bought together» or changes the ones with the same `article`.",
         "комплекти комплекты набори наборы разом дешевше", [req("items", T::List(&T::Obj(SET)), "The sets"), DRY], sets_import),
-    op!(Destructive "horoshop_product_set_remove", "Delete product sets", "Deletes sets by their articles. Never touches products.",
+    op!(Delete "horoshop_product_set_remove", "Delete product sets", "Deletes sets by their articles. Never touches products.",
         "видалити комплект удалить набор", [req("articles", T::List(&T::Str), "Articles of the sets"), DRY], sets_remove),
     op!(Read "horoshop_list_products", "Products (short form)", "The same as horoshop_catalog_export, with all parameters in one object.",
         "товари товары список", [opt("filters", T::Obj(EXPORT), "The same as in horoshop_catalog_export")], list_products),
@@ -536,11 +542,42 @@ fn chunks(list: &[Map<String, Value>], limit: usize) -> Vec<Vec<&Map<String, Val
     out
 }
 
+/// The galleries of a product that the import cleans first. The old photos stay only with
+/// `override:false`: without it, and with the text «false», the store deletes them.
+fn cleaned(product: &Value) -> impl Iterator<Item = &'static str> {
+    GALLERIES.iter().copied().filter(|g| !product[*g].is_null() && !is_no(&product[*g]["override"]))
+}
+
+fn is_no(v: &Value) -> bool {
+    *v == json!(false) || text_of(v) == "0"
+}
+
+/// True when the store can delete the photos that a product has now.
+pub fn removes_photos(params: &Value) -> bool {
+    let old = &params["removePrevImages"];
+    (!old.is_null() && !is_no(old)) || params["products"].as_array().into_iter().flatten().any(|p| cleaned(p).next().is_some())
+}
+
+/// The products that lose the photos that they have now.
+fn lose_photos<'a>(want: &'a [Map<String, Value>], now: &HashMap<String, Value>) -> Vec<&'a str> {
+    let has = |v: &Value| v.as_array().is_some_and(|l| !l.is_empty()) || v.as_object().is_some_and(|m| !m.is_empty());
+    let loses = |p: &&'a Map<String, Value>| {
+        let have = now.get(p["article"].as_str().unwrap_or(""));
+        have.is_some_and(|h| cleaned(&json!(p)).any(|g| has(&h[g])))
+    };
+    want.iter().filter(loses).filter_map(|p| p["article"].as_str()).collect()
+}
+
 async fn import(c: &Ctx, a: &Args) -> Result<Value> {
     let mut want = load(a)?;
     let now = current(c, &want).await?;
     let mut warnings = warnings(c, &want, &now).await;
     warnings.extend(fit_to_template(c, &mut want, &now).await);
+    let lose = lose_photos(&want, &now);
+    if !lose.is_empty() {
+        let names = short(&lose.join(", "), 200);
+        warnings.push(format!("The old photos of {} products go away forever: {names}. With images.override:false they stay", lose.len()));
+    }
     let changes = |state: &HashMap<String, Value>| -> Vec<Value> {
         want.iter()
             .filter_map(|p| {
@@ -568,6 +605,9 @@ async fn import(c: &Ctx, a: &Args) -> Result<Value> {
     if plan.is_empty() {
         out["note"] = json!("The products already have these values");
         return Ok(out);
+    }
+    if !lose.is_empty() {
+        c.may(Level::DELETE, "Without images.override:false the old photos of a product go away forever")?;
     }
 
     let mut logs = Vec::new();
@@ -673,6 +713,23 @@ mod tests {
         let asked = page(list(), &["description".to_string()], false, 0, 20);
         assert_eq!(asked["notReturned"]["fields"], json!(["description"]));
         assert!(asked.get("leftOut").is_none());
+    }
+
+    #[test]
+    fn a_product_loses_its_old_photos_only_when_it_has_them_and_nothing_keeps_them() {
+        let now = HashMap::from([
+            ("HAS".to_string(), json!({ "article": "HAS", "images": ["https://x.ua/1.jpg"] })),
+            ("EMPTY".to_string(), json!({ "article": "EMPTY", "images": [] })),
+        ]);
+        let lost = |article: &str, images: Value| {
+            let product = json!({ "article": article, "images": images }).as_object().unwrap().clone();
+            !lose_photos(&[product], &now).is_empty()
+        };
+        let links = json!(["https://x.ua/2.jpg"]);
+        assert!(lost("HAS", json!({ "links": links })) && lost("HAS", json!({ "links": links, "override": true })));
+        assert!(lost("HAS", json!({ "links": links, "override": "false" })), "the store reads the text «false» as a yes");
+        assert!(!lost("HAS", json!({ "links": links, "override": false })));
+        assert!(!lost("EMPTY", json!({ "links": links })) && !lost("NEW", json!({ "links": links })));
     }
 
     #[test]

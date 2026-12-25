@@ -4,6 +4,7 @@
 //! environment of the process or from a file that only the user can read.
 
 use crate::access::{Level, Rights};
+use crate::agents::{self, Agent};
 use crate::error::{Error, Kind, Result};
 use serde_json::{Map, Value, json};
 use std::env;
@@ -70,6 +71,7 @@ pub struct Overrides {
     pub read_only: bool,
     pub store: Option<String>,
     pub stores_file: Option<String>,
+    pub agent: Option<String>,
 }
 
 pub struct Config {
@@ -78,10 +80,19 @@ pub struct Config {
     pub options: Options,
     /// Where the stores came from, for error messages.
     pub source: String,
+    /// The agent that this program works for.
+    pub agent: Option<Agent>,
+    /// The files with the rules of the stores and of the agent. A change of them works at once.
+    pub files: [Option<PathBuf>; 2],
 }
 
 fn var(name: &str) -> Option<String> {
     env::var(name).ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty())
+}
+
+/// A field of an AI program. An empty one can come as its own name: `${user_config.access}`.
+fn field(name: &str) -> Option<String> {
+    var(name).filter(|v| !v.starts_with("${"))
 }
 
 fn number(name: &str) -> Option<usize> {
@@ -99,11 +110,10 @@ fn flag(name: &str) -> Result<bool> {
 
 impl Options {
     pub fn load(o: &Overrides) -> Result<Self> {
-        // An AI program can leave the name of an empty field as it is: `${user_config.access}`.
-        let rule = o.access.clone().or_else(|| var("HOROSHOP_ACCESS").filter(|v| !v.starts_with("${")));
+        let rule = o.access.clone().or_else(|| field("HOROSHOP_ACCESS"));
         let mut access = rule.map_or(Ok(Rights::FULL), |r| Rights::parse(&r))?;
         if o.read_only || flag("HOROSHOP_READ_ONLY")? {
-            access = access.and(Rights::same(Level::Read));
+            access = access.and(&Rights::same(Level::READ));
         }
         Ok(Self {
             timeout: Duration::from_millis(number("HOROSHOP_TIMEOUT_MS").unwrap_or(60_000) as u64),
@@ -119,7 +129,19 @@ impl Options {
 }
 
 impl Config {
+    /// Everything that a server needs, also the agent that it works for.
     pub fn load(o: &Overrides) -> Result<Config> {
+        let mut c = Config::without_agent(o)?;
+        if let Some(name) = o.agent.clone().or_else(|| field("HOROSHOP_AGENT")) {
+            let path = agents::file();
+            c.agent = Some(agents::find(&path, &name)?);
+            c.files[1] = Some(path);
+        }
+        Ok(c)
+    }
+
+    /// The same for a person who makes and changes the agents.
+    pub fn without_agent(o: &Overrides) -> Result<Config> {
         let options = Options::load(o)?;
         let default_store = o.store.clone().or_else(|| var("HOROSHOP_DEFAULT_STORE"));
         let file = |path: String| {
@@ -157,12 +179,13 @@ impl Config {
         {
             return Err(Error::new(Kind::Config, format!("The default store is «{d}», but the stores are: {}", names(&stores))));
         }
-        Ok(Config { stores, default_store, options, source })
+        let files = [Some(PathBuf::from(&source)).filter(|p| p.is_file()), None];
+        Ok(Config { stores, default_store, options, source, agent: None, files })
     }
 }
 
-pub fn names(stores: &[StoreConf]) -> String {
-    stores.iter().map(|s| s.name.as_str()).collect::<Vec<_>>().join(", ")
+pub fn names<'a>(stores: impl IntoIterator<Item = &'a StoreConf>) -> String {
+    stores.into_iter().map(|s| s.name.as_str()).collect::<Vec<_>>().join(", ")
 }
 
 /// `{"myshop":{"baseUrl":"https://…","login":"…","password":"…"}}`
@@ -254,7 +277,7 @@ pub fn save_store(s: &StoreConf) -> Result<()> {
 }
 
 /// Writes the access of one store into the file that has the store.
-pub fn save_access(path: &Path, store: &str, access: Rights) -> Result<()> {
+pub fn save_access(path: &Path, store: &str, access: &Rights) -> Result<()> {
     edit_stores(path, |stores| {
         if let Some(one) = stores.get_mut(store).and_then(Value::as_object_mut) {
             one.insert("access".into(), json!(access.to_string()));
@@ -332,7 +355,7 @@ mod tests {
     fn the_access_of_a_store_is_a_rule_or_an_error_with_the_name_of_the_store() {
         let one = |access: &str| parse_stores(&format!(r#"{{"shop":{{"baseUrl":"a.ua"{access}}}}}"#), "x").map(|s| s[0].access.to_string());
         assert_eq!(one(r#","access":"read,content:write""#).unwrap(), "read,content:write");
-        assert_eq!(one("").unwrap(), "write", "a file without a rule works as before");
+        assert_eq!(one("").unwrap(), "full", "a file without a rule works as before");
         for wrong in [r#","access":"readonly""#, r#","access":"""#, r#","access":true"#, r#","access":null"#, r#","access":{"orders":"off"}"#] {
             assert!(one(wrong).unwrap_err().message.contains("«shop»"), "{wrong}");
         }
@@ -347,7 +370,7 @@ mod tests {
         ] {
             let path = dir.join("stores.json");
             write_private(&path, text.as_bytes()).unwrap();
-            save_access(&path, "a", Rights::parse("read").unwrap()).unwrap();
+            save_access(&path, "a", &Rights::parse("read").unwrap()).unwrap();
             let now = fs::read_to_string(&path).unwrap();
             assert_eq!(parse_stores(&now, "x").unwrap()[0].access.to_string(), "read");
             let (mut was, mut now): (Value, Value) = (serde_json::from_str(text).unwrap(), serde_json::from_str(&now).unwrap());

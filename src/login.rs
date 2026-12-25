@@ -7,24 +7,16 @@ use crate::config::{self, StoreConf};
 use crate::connect;
 use crate::error::{Error, Kind, Result};
 use crate::store::Store;
+use crate::web::{Page, Request, esc};
 use std::time::Duration;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::{TcpListener, TcpStream};
 
 const WAIT: Duration = Duration::from_secs(60 * 60);
-const MAX_REQUEST: usize = 64 * 1024;
 
 pub async fn run(name: Option<&str>, url: Option<&str>) -> Result<()> {
-    let listener = TcpListener::bind("127.0.0.1:0").await.map_err(|e| Error::new(Kind::Internal, format!("Cannot open a local port: {e}")))?;
-    let port = listener.local_addr().map_err(|e| Error::new(Kind::Internal, e.to_string()))?.port();
-    let key = secret_key()?;
-    let page = format!("http://127.0.0.1:{port}/{key}");
-    eprintln!("Open this page and enter the store: {page}");
-    open_browser(&page);
+    let page = Page::open("enter the store").await?;
     let work = async {
         loop {
-            let Ok((stream, _)) = listener.accept().await else { continue };
-            if let Some(s) = serve(stream, port, &key, name, url).await {
+            if let Some(s) = serve(page.next().await, name, url).await {
                 return s;
             }
         }
@@ -34,23 +26,6 @@ pub async fn run(name: Option<&str>, url: Option<&str>) -> Result<()> {
     println!("Access of the AI: {}. Change it: {} access {}", saved.access, connect::program(), saved.name);
     println!("Next: {} connect. It prints what to write in Claude, Cursor and other programs", connect::program());
     Ok(())
-}
-
-fn secret_key() -> Result<String> {
-    // The hash keys of the standard library come from the random source of the system.
-    use std::hash::{BuildHasher, RandomState};
-    Ok((0..4).map(|i| format!("{:016x}", RandomState::new().hash_one(i))).collect())
-}
-
-fn open_browser(url: &str) {
-    let cmd = if cfg!(target_os = "macos") {
-        "open"
-    } else if cfg!(windows) {
-        "explorer"
-    } else {
-        "xdg-open"
-    };
-    let _ = std::process::Command::new(cmd).arg(url).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn();
 }
 
 /// What a person fills in, except the password: that never goes back to the page.
@@ -64,36 +39,23 @@ struct Entry {
 }
 
 /// Answers one request. Gives the store after a successful save.
-async fn serve(mut stream: TcpStream, port: u16, key: &str, name: Option<&str>, url: Option<&str>) -> Option<StoreConf> {
-    let (head, body) = tokio::time::timeout(Duration::from_secs(10), read_request(&mut stream)).await.ok()??;
-    let mut first = head.lines().next()?.split(' ');
-    let (method, path) = (first.next()?, first.next()?);
-    let host = head.lines().find_map(|l| l.split_once(':').filter(|(n, _)| n.eq_ignore_ascii_case("host")).map(|(_, v)| v.trim()))?;
-    // The random path and the host check keep other sites and other pages out.
-    if host != format!("127.0.0.1:{port}") || path != format!("/{key}") {
-        let _ = reply(&mut stream, "404 Not Found", "").await;
-        return None;
-    }
-    if method != "POST" {
+async fn serve(r: Request, name: Option<&str>, url: Option<&str>) -> Option<StoreConf> {
+    if !r.post {
         let level = name.and_then(config::saved_store).map(|s| s.access.main());
         let entry = Entry { name: name.unwrap_or("").into(), url: url.unwrap_or("").into(), level, ..Entry::default() };
-        let _ = reply(&mut stream, "200 OK", &form_page(&entry, "")).await;
+        r.html(&form_page(&entry, "")).await;
         return None;
     }
-    let fields = decode_form(&body);
-    let get = |k: &str| fields.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str()).unwrap_or("");
-    let text = |k: &str| get(k).trim().to_string();
-    let level = CHOICES.iter().map(|(l, ..)| *l).find(|l| l.name() == get("access"));
-    let entry = Entry { name: text("name"), url: text("url"), login: text("login"), level };
-    match check(&entry, get("password")).await {
+    let level = CHOICES.iter().map(|(l, ..)| *l).find(|l| l.name() == r.get("access"));
+    let entry = Entry { name: r.text("name"), url: r.text("url"), login: r.text("login"), level };
+    match check(&entry, r.get("password")).await {
         Ok((s, notes)) => {
-            let _ = reply(&mut stream, "200 OK", &done_page(&s, &notes)).await;
+            r.html(&done_page(&s, &notes)).await;
             Some(s)
         }
         Err(e) => {
             let text = format!("{} {}", e.message, e.hint.unwrap_or_default());
-            let page = form_page(&entry, &text);
-            let _ = reply(&mut stream, "200 OK", &page).await;
+            r.html(&form_page(&entry, &text)).await;
             None
         }
     }
@@ -128,74 +90,11 @@ async fn check(entry: &Entry, password: &str) -> Result<(StoreConf, Vec<String>)
     Ok((conf, notes))
 }
 
-/// The page knows two levels. A person wrote the exceptions on purpose, so after a new
+/// The page knows plain levels. A person wrote the exceptions on purpose, so after a new
 /// login they stay: the page can close more and never opens them.
 fn chosen(level: Level, saved: Option<Rights>) -> Rights {
     let new = Rights::same(level);
-    saved.filter(|r| !r.is_plain()).map_or(new, |r| r.and(new))
-}
-
-async fn read_request(stream: &mut TcpStream) -> Option<(String, Vec<u8>)> {
-    let mut buf = Vec::with_capacity(4096);
-    let mut chunk = [0u8; 4096];
-    loop {
-        let n = stream.read(&mut chunk).await.ok()?;
-        if n == 0 || buf.len() + n > MAX_REQUEST {
-            return None;
-        }
-        buf.extend_from_slice(&chunk[..n]);
-        let Some(end) = buf.windows(4).position(|w| w == b"\r\n\r\n") else { continue };
-        let head = String::from_utf8_lossy(&buf[..end]).into_owned();
-        let len: usize = head
-            .lines()
-            .find_map(|l| l.split_once(':').filter(|(n, _)| n.eq_ignore_ascii_case("content-length")).and_then(|(_, v)| v.trim().parse().ok()))
-            .unwrap_or(0);
-        if len > MAX_REQUEST {
-            return None;
-        }
-        if buf.len() >= end + 4 + len {
-            let body = buf[end + 4..end + 4 + len].to_vec();
-            return Some((head, body));
-        }
-    }
-}
-
-async fn reply(stream: &mut TcpStream, status: &str, html: &str) -> std::io::Result<()> {
-    let head = format!(
-        "HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'\r\nConnection: close\r\n\r\n",
-        html.len()
-    );
-    stream.write_all(head.as_bytes()).await?;
-    stream.write_all(html.as_bytes()).await?;
-    stream.shutdown().await
-}
-
-fn decode_form(body: &[u8]) -> Vec<(String, String)> {
-    let unescape = |s: &str| {
-        let b = s.as_bytes();
-        let mut out = Vec::with_capacity(b.len());
-        let mut i = 0;
-        while i < b.len() {
-            match b[i] {
-                b'+' => out.push(b' '),
-                b'%' => match b.get(i + 1..i + 3).and_then(|h| std::str::from_utf8(h).ok()).and_then(|h| u8::from_str_radix(h, 16).ok()) {
-                    Some(c) => {
-                        out.push(c);
-                        i += 2;
-                    }
-                    None => out.push(b'%'),
-                },
-                c => out.push(c),
-            }
-            i += 1;
-        }
-        String::from_utf8_lossy(&out).into_owned()
-    };
-    String::from_utf8_lossy(body).split('&').filter_map(|p| p.split_once('=')).map(|(k, v)| (unescape(k), unescape(v))).collect()
-}
-
-fn esc(s: &str) -> String {
-    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+    saved.filter(|r| !r.is_plain()).map_or(new.clone(), |r| r.and(&new))
 }
 
 const STYLE: &str = "<!doctype html><html lang=uk><meta charset=utf-8><meta name=viewport content='width=device-width'><title>Horoshop MCP</title><style>
@@ -210,10 +109,11 @@ small{display:block;font-weight:400;color:#5b5966;margin-top:4px}fieldset{border
 @media(prefers-color-scheme:dark){body{background:#17161c;color:#eeedf3}main{background:#23212b}p,small{color:#aaa7b8}input{background:#17161c;color:#eeedf3;border-color:#45424f}.way{border-color:#45424f}.way:has(:checked){border-color:#a08bff;box-shadow:0 0 0 1px #a08bff}.way input{accent-color:#a08bff}code{background:#35323f}.err{background:#4a1f1f;color:#ffd9d6}}
 </style><main>";
 
-/// What a person can choose on the page. More exact rules: `horoshop-mcp access`.
+/// What a person can choose on the page. More exact rules: `horoshop-mcp agents`.
 const CHOICES: &[(Level, &str, &str)] = &[
-    (Level::Read, "Тільки читати", "Показує замовлення, товари та звіти. Нічого не змінює."),
-    (Level::Write, "Читати і змінювати", "Перед зміною показує план і чекає вашої згоди."),
+    (Level::READ, "Тільки читати", "Показує замовлення, товари та звіти. Нічого не змінює."),
+    (Level::WRITE, "Читати і змінювати", "Спочатку показує план зміни. Нічого не видаляє."),
+    (Level::FULL, "Повний доступ", "Ще й видаляє: товари, замовлення, сторінки."),
 ];
 
 fn form_page(e: &Entry, error: &str) -> String {
@@ -245,7 +145,7 @@ fn done_page(s: &StoreConf, notes: &[String]) -> String {
     let plain = CHOICES.iter().find(|(level, ..)| s.access == Rights::same(*level));
     let access = plain.map_or_else(|| format!("права за розділами, {}", s.access), |(_, title, _)| title.to_lowercase());
     format!(
-        "{STYLE}<h1>Магазин «{}» підключено</h1><p>{}</p><ul style='padding-left:0;list-style:none'>{list}</ul><p>ШІ може: {access}. Інші права, наприклад окремо для замовлень: <code>horoshop-mcp access</code></p><p>Цю вкладку можна закрити.</p></main>",
+        "{STYLE}<h1>Магазин «{}» підключено</h1><p>{}</p><ul style='padding-left:0;list-style:none'>{list}</ul><p>ШІ може: {access}. Права за розділами, інструментами й агентами: <code>horoshop-mcp agents</code></p><p>Цю вкладку можна закрити.</p></main>",
         esc(&s.name),
         esc(&s.base)
     )
@@ -254,13 +154,6 @@ fn done_page(s: &StoreConf, notes: &[String]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_password_with_any_character_survives_the_form() {
-        let f = decode_form("login=a%40b.ua&password=p%26%3D%2B+%D1%97%25".as_bytes());
-        assert_eq!(f[0].1, "a@b.ua");
-        assert_eq!(f[1].1, "p&=+ ї%");
-    }
 
     #[test]
     fn the_page_never_shows_the_password_and_escapes_input() {
@@ -272,7 +165,7 @@ mod tests {
     #[test]
     fn nobody_chooses_the_access_for_a_person() {
         assert!(!form_page(&Entry::default(), "").contains(" checked"));
-        let again = form_page(&Entry { level: Some(Level::Read), ..Entry::default() }, "Пароль не підходить");
+        let again = form_page(&Entry { level: Some(Level::READ), ..Entry::default() }, "Пароль не підходить");
         assert!(again.contains("value=read required checked") && !again.contains("value=write required checked"), "the choice stays after an error");
     }
 
@@ -280,14 +173,15 @@ mod tests {
     fn a_new_login_never_opens_what_a_person_closed() {
         let rule = |t: &str| Rights::parse(t).unwrap();
         for (saved, level, now) in [
-            ("write,orders:off", Level::Write, "write,orders:off"),
-            ("write,orders:off", Level::Read, "read,orders:off"),
-            ("read,content:write", Level::Read, "read"),
-            ("read,content:write", Level::Write, "read,content:write"),
-            ("read", Level::Write, "write"),
+            ("write,orders:off", Level::WRITE, "write,orders:off"),
+            ("write,orders:off", Level::READ, "read,orders:off"),
+            ("read,content:write", Level::READ, "read"),
+            ("read,content:write", Level::WRITE, "read,content:write"),
+            ("full,*_delete:off", Level::WRITE, "write,*_delete:off"),
+            ("read", Level::WRITE, "write"),
         ] {
             assert_eq!(chosen(level, Some(rule(saved))).to_string(), now, "{saved}");
         }
-        assert_eq!(chosen(Level::Read, None).to_string(), "read");
+        assert_eq!(chosen(Level::READ, None).to_string(), "read");
     }
 }

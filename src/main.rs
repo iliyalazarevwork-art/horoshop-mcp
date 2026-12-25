@@ -1,5 +1,6 @@
 mod access;
 mod admin;
+mod agents;
 mod api;
 mod cli;
 mod config;
@@ -17,9 +18,11 @@ mod ops;
 mod output;
 #[cfg(debug_assertions)]
 mod raw;
+mod rules_page;
 mod schema;
 mod store;
 mod time;
+mod web;
 
 #[tokio::main]
 async fn main() {

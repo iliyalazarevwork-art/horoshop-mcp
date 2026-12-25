@@ -1,7 +1,7 @@
 //! Pictures and files for the panel: read them, check them, upload them.
 
 use super::{Ctx, Op};
-use crate::access::Section;
+use crate::access::{Level, Section};
 use crate::admin::edit::Target;
 use crate::admin::edit::plan;
 use crate::admin::kinds;
@@ -69,11 +69,12 @@ pub const OPS: &[Op] = &[op!(Write "horoshop_admin_upload_image", "Upload a pict
         opt("base64", T::Str, "The bytes"),
         opt("filename", T::Str, "Default: from the path or the address"),
         opt("contentType", T::Str, "Default: from the bytes"),
-        opt("remove", T::Bool, "Delete instead of upload"),
+        opt("remove", T::Bool, "Delete instead of upload. Needs the access full"),
         DRY,
     ],
     upload)
-.reach(section_of)];
+.reach(section_of, Section::EACH)
+.need(|a| if a.flag("remove") { Level::DELETE } else { Level::WRITE_ONLY }, Level::FULL)];
 
 /// The picture of a brand is a product matter, the logo is a setting of the store.
 fn section_of(a: &Args) -> Result<&'static [Section]> {

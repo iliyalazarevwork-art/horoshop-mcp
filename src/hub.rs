@@ -1,9 +1,10 @@
 //! All stores of the user and the one door to every operation.
 
-use crate::access::{Level, Rights};
+use crate::access::{Level, Rights, State};
+use crate::agents::{Limits, Who};
 use crate::config::{self, Config, Options, StoreConf};
 use crate::error::{Error, Kind, Result, bad_args, not_found};
-use crate::ops::{self, Access, Ctx, Op};
+use crate::ops::{self, Ctx, Op};
 use crate::output;
 use crate::schema::{self, Args};
 use crate::store::Store;
@@ -18,6 +19,7 @@ pub struct Hub {
     /// Where the stores came from: a variable or a file.
     pub source: String,
     open: Mutex<HashMap<String, Arc<Store>>>,
+    limits: Mutex<Limits>,
     set: ToolSet,
 }
 
@@ -69,11 +71,8 @@ impl ToolSet {
 
 /// The group of the operations that work with other operations.
 pub const META: &str = "meta";
-
-/// Where a person changes the limit of this program.
-const PROGRAM: &str = "The limit is in the settings of the AI program: --access, HOROSHOP_ACCESS or --read-only. In Claude Desktop: Settings, Desktop app, Extensions, this extension";
-/// Where a person changes the limit of a store.
-const STORE: &str = "Only a person can change it, in a terminal: horoshop-mcp access";
+/// Where a person sees every rule and opens what is closed.
+const OPENS: &str = "Only a person can open it, in a terminal: horoshop-mcp agents";
 
 /// The parameters that every operation accepts.
 struct Common {
@@ -108,50 +107,78 @@ pub struct Answer {
 impl Hub {
     pub fn new(c: Config) -> Result<Arc<Hub>> {
         let set = ToolSet::parse(&c.options.tools)?;
-        Ok(Arc::new(Hub { options: Arc::new(c.options), stores: c.stores, default: c.default_store, source: c.source, open: Mutex::default(), set }))
+        let limits = Mutex::new(Limits::new(c.options.access.clone(), &c.stores, c.agent, c.files));
+        Ok(Arc::new(Hub { options: Arc::new(c.options), stores: c.stores, default: c.default_store, source: c.source, open: Mutex::default(), limits, set }))
     }
 
     pub fn tool_set(&self) -> &ToolSet {
         &self.set
     }
 
-    pub fn stores(&self) -> &[StoreConf] {
-        &self.stores
+    /// The stores that are not closed. An agent does not see the names of the others.
+    pub fn stores(&self) -> Vec<&StoreConf> {
+        self.stores.iter().filter(|s| !self.rights(s).is_off()).collect()
     }
 
     pub fn default_store(&self) -> Option<&str> {
-        self.default.as_deref().or_else(|| (self.stores.len() == 1).then(|| self.stores[0].name.as_str()))
+        let open = self.stores();
+        let named = self.default.as_deref().filter(|d| open.iter().any(|s| s.name == *d));
+        named.or_else(|| (open.len() == 1).then(|| open[0].name.as_str()))
     }
 
-    /// What this server may do in a store: both limits together.
+    fn limits(&self) -> std::sync::MutexGuard<'_, Limits> {
+        self.limits.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// The agent that this server works for.
+    pub fn agent(&self) -> Option<String> {
+        self.limits().agent().map(String::from)
+    }
+
+    /// What this server may do in a store: all the limits together. Rules that nobody can read close it.
     pub fn rights(&self, s: &StoreConf) -> Rights {
-        self.options.access.and(s.access)
+        let all = self.limits().of(&s.name).unwrap_or_else(|_| vec![(Who::Program, Rights::same(Level::OFF))]);
+        all.iter().skip(1).fold(all[0].1.clone(), |sum, (_, r)| sum.and(r))
     }
 
     /// The most that an operation can do in any store, for the list of tools.
-    pub fn best(&self, op: &Op) -> Level {
-        // What works with any record has no section before the call.
-        let sections = op.sections(&Args::default()).ok().filter(|_| op.group != META);
-        let level = |r: Rights| sections.map_or_else(|| r.highest(), |s| r.over(s));
-        self.stores.iter().map(|s| level(self.rights(s))).max().unwrap_or_else(|| level(self.options.access))
+    pub fn state(&self, op: &Op) -> State {
+        if self.stores.is_empty() {
+            return self.options.access.state(op);
+        }
+        self.stores.iter().map(|s| self.rights(s).state(op)).max().unwrap_or(State::Closed)
     }
 
-    /// Refuses a call that goes over the access of the store.
-    fn allow(&self, op: &Op, a: &Args, s: &StoreConf) -> Result<()> {
-        let need = if op.access == Access::Read || (op.has_dry_run() && a.dry()) { Level::Read } else { Level::Write };
-        let (sections, rights) = (op.sections(a)?, self.rights(s));
-        let level = rights.over(sections);
-        if level >= need {
-            return Ok(());
+    /// Refuses a call that goes over a limit. Gives the level of a call that may run.
+    /// `by` is the tool that starts it: a batch that may only read starts only reads.
+    fn allow(&self, op: &Op, a: &Args, s: &StoreConf, by: Option<&Op>) -> Result<Level> {
+        let (need, sections) = (op.needs(a), op.sections(a)?);
+        let limits = self.limits().of(&s.name)?;
+        let starter = |r: &Rights| by.and_then(|b| r.own(b)).unwrap_or(Level::FULL);
+        let level = limits.iter().map(|(_, r)| r.of(op, sections).and(starter(r))).fold(Level::FULL, Level::and);
+        if level.has(need) {
+            return Ok(level);
         }
-        let closed: Vec<&str> = sections.iter().filter(|x| rights.level(**x) < need).map(|x| x.name()).collect();
-        let e = Error::new(
-            Kind::Denied,
-            format!("{} needs the access «{}» to {}. In the store «{}» it is «{}»", op.name, need.name(), closed.join(", "), s.name, level.name()),
-        );
-        let plan = if op.has_dry_run() && level == Level::Read { "A call with dryRun:true shows the plan. " } else { "" };
-        let place = if self.options.access.over(sections) < need { PROGRAM } else { STORE };
-        Err(e.hint(format!("{plan}{place}")))
+        let plan = match level {
+            l if l.has(Level::READ) && op.has_dry_run() => "A call with dryRun:true shows the plan. ",
+            Level::OFF | Level::READ => "",
+            _ if need == Level::READ && op.has_dry_run() => "This access does not read, so there is no plan: only dryRun:false works. ",
+            _ => "",
+        };
+        // A right that the limits do not give together is missing in one of them.
+        let refuses = |(_, r): &&(Who, Rights)| !r.of(op, sections).and(starter(r)).has(need);
+        let (who, r) = limits.iter().find(refuses).unwrap_or(&limits[0]);
+        let why = by.filter(|_| !starter(r).has(need)).map_or_else(|| r.why(op, sections, need), |b| r.why(b, sections, need));
+        Err(Error::new(Kind::Denied, format!("{who} {why}. The rule: {r}")).hint(format!("{plan}{}", who.place())))
+    }
+
+    /// The refusal of an operation that learned only from the content of a call that it needs one more right.
+    pub fn refusal(&self, op: &Op, store: &str, need: Level, what: &str) -> Error {
+        let limits = self.limits().of(store).unwrap_or_default();
+        match limits.iter().find(|(_, r)| !r.of(op, op.always()).has(need)) {
+            Some((who, r)) => Error::new(Kind::Denied, format!("{what}. {who} {}. The rule: {r}", r.why(op, op.always(), need))).hint(who.place()),
+            None => Error::new(Kind::Denied, format!("{what}, and this call may not {} the store", need.verb())).hint(OPENS),
+        }
     }
 
     /// Finds a store by its name or its domain. Without a name it takes the default one.
@@ -160,19 +187,33 @@ impl Hub {
         if self.stores.is_empty() {
             return Err(Error::new(Kind::Config, format!("No store is configured in {}", self.source)).hint("A person runs in a terminal: horoshop-mcp login"));
         }
-        let Some(want) = name.or_else(|| self.default_store()) else {
-            return Err(bad_args(format!("There are several stores. Say which one: store = {}", config::names(&self.stores))));
+        let open = config::names(self.stores());
+        // With one store the refusal of the call says why it is closed.
+        let Some(want) = name.or_else(|| self.default_store()).or_else(|| (self.stores.len() == 1).then(|| self.stores[0].name.as_str())) else {
+            if open.is_empty() {
+                return Err(Error::new(Kind::Denied, "Every store is closed for this server").hint(OPENS));
+            }
+            return Err(bad_args(format!("There are several stores. Say which one: store = {open}")));
         };
         let host = |s: &StoreConf| s.base.split("://").nth(1).unwrap_or("").to_string();
         self.stores
             .iter()
             .find(|s| s.name.eq_ignore_ascii_case(want))
             .or_else(|| self.stores.iter().find(|s| host(s) == want.trim_start_matches("https://").trim_end_matches('/')))
-            .ok_or_else(|| not_found(format!("There is no store «{want}»")).hint(format!("Stores: {}", config::names(&self.stores))))
+            .ok_or_else(|| not_found(format!("There is no store «{want}»")).hint(format!("Stores: {open}")))
     }
 
     pub fn store(&self, name: Option<&str>) -> Result<Arc<Store>> {
         self.open(self.conf(name)?)
+    }
+
+    /// The same for a call that no section limits: a closed store is closed for it too.
+    pub fn open_store(&self, name: Option<&str>) -> Result<Arc<Store>> {
+        let conf = self.conf(name)?;
+        if self.rights(conf).is_off() {
+            return Err(Error::new(Kind::Denied, format!("The store «{}» is closed for this server", conf.name)).hint(OPENS));
+        }
+        self.open(conf)
     }
 
     fn open(&self, conf: &StoreConf) -> Result<Arc<Store>> {
@@ -201,28 +242,45 @@ impl Hub {
     /// Runs one operation: checks the arguments, sets the dry run, picks the fields.
     pub async fn call(self: &Arc<Self>, name: &str, args: Map<String, Value>) -> Result<Answer> {
         let op = self.op(name)?;
-        self.run(op, args).await
+        self.run(op, args, None).await
     }
 
-    pub async fn run(self: &Arc<Self>, op: &'static Op, mut args: Map<String, Value>) -> Result<Answer> {
+    /// `by` is the call or the batch that starts this operation.
+    pub async fn run(self: &Arc<Self>, op: &'static Op, mut args: Map<String, Value>, by: Option<&'static Op>) -> Result<Answer> {
         let common = Common::take(op, &mut args)?;
         let mut args = Args(schema::fit_object(op.params, "", args)?);
         if op.has_dry_run() && !args.has("dryRun") {
             args.0.insert("dryRun".into(), json!(op.dry_by_default() && !self.options.apply_by_default));
         }
         // A call and a batch only start other operations, and each of those comes through here.
-        let store = if matches!(op.group, META | "setup") {
-            None
+        let (store, level) = if matches!(op.group, META | "setup") {
+            (None, self.own_level(op)?)
         } else {
             let conf = self.conf(common.store.as_deref())?;
-            self.allow(op, &args, conf)?;
-            Some(self.open(conf)?)
+            let level = self.allow(op, &args, conf, by)?;
+            (Some(self.open(conf)?), level)
         };
-        let ctx = Ctx { store, hub: self.clone(), picked: !common.pick.is_empty() };
-        let value = (op.run)(&ctx, &args).await?;
+        let ctx = Ctx { store, hub: self.clone(), picked: !common.pick.is_empty(), op, level };
+        let blind = !level.has(Level::READ) && op.group != META;
+        let value = match (op.run)(&ctx, &args).await {
+            Ok(v) if blind => output::without_data(&v),
+            Err(e) if blind => return Err(Error { details: None, ..e }),
+            r => r?,
+        };
         let mut value = if common.pick.is_empty() { value } else { output::pick(&value, &common.pick) };
         output::whole_numbers(&mut value);
         Ok(Answer { value, allow_large: common.allow_large })
+    }
+
+    /// The level of a tool that touches no store by itself: open when one of the stores leaves it
+    /// open. What it starts has its own check in every store.
+    fn own_level(&self, op: &Op) -> Result<Level> {
+        let rules = || self.stores.iter().map(|s| self.rights(s).own(op).unwrap_or(Level::FULL));
+        let level = if self.stores.is_empty() { self.options.access.own(op).unwrap_or(Level::FULL) } else { rules().fold(Level::OFF, Level::or) };
+        if level == Level::OFF {
+            return Err(Error::new(Kind::Denied, format!("{} is closed here", op.name)).hint(OPENS));
+        }
+        Ok(level)
     }
 
     /// The answer as text for the model, not longer than the limit.
@@ -234,6 +292,8 @@ impl Hub {
 #[cfg(test)]
 pub mod tests {
     use super::*;
+    use crate::agents::{self, Agent};
+    use crate::ops::Access;
     use std::time::Duration;
 
     pub fn options() -> Options {
@@ -253,7 +313,14 @@ pub mod tests {
         let mut options = options();
         change(&mut options);
         let stores = config::parse_stores(stores, "test").unwrap();
-        Hub::new(Config { stores, default_store: None, options, source: "test".into() }).unwrap()
+        Hub::new(Config { stores, default_store: None, options, source: "test".into(), agent: None, files: [None, None] }).unwrap()
+    }
+
+    /// A server that works for an agent with this rule.
+    fn agent(stores: &str, rule: &str) -> Arc<Hub> {
+        let agent = agents::parse(&format!(r#"{{"bot":{rule}}}"#), "test").unwrap().pop();
+        let stores = config::parse_stores(stores, "test").unwrap();
+        Hub::new(Config { stores, default_store: None, options: options(), source: "test".into(), agent, files: [None, None] }).unwrap()
     }
 
     const TWO: &str = r#"{"a":{"baseUrl":"https://a.ua","login":"l","password":"p"},"b":{"baseUrl":"https://b.ua","login":"l","password":"p"}}"#;
@@ -280,7 +347,7 @@ pub mod tests {
         assert!(ToolSet::parse("order").unwrap_err().hint.unwrap().contains("orders"));
     }
 
-    const READ: Rights = Rights::same(Level::Read);
+    const READ: Rights = Rights::same(Level::READ);
 
     /// A store that nobody answers for: a call that passes the access ends as a network error.
     fn closed(access: &str) -> Arc<Hub> {
@@ -293,7 +360,7 @@ pub mod tests {
 
     #[tokio::test]
     async fn a_closed_section_has_no_way_around() {
-        let h = closed("write,orders:off");
+        let h = closed("full,orders:off");
         let ways = [
             ("orders_get", json!({})),
             ("admin_order_get", json!({"orderId": 1})),
@@ -324,7 +391,7 @@ pub mod tests {
 
     #[tokio::test]
     async fn one_open_section_does_not_open_the_others() {
-        let h = closed("read,content:write");
+        let h = closed("read,content:full");
         let page = json!({"entity": "pages", "ids": [5], "dryRun": false});
         assert_eq!(error(&h, "admin_record_delete", page).await.kind, Kind::Network);
         for args in [json!({"entity": "brands", "ids": [5], "dryRun": false}), json!({"entity": "site_settings", "ids": [1], "dryRun": false})] {
@@ -342,7 +409,7 @@ pub mod tests {
         }
         // A new administrator could do everything that is closed here.
         let admin = json!({"entity": "admins", "id": "addnew", "set": {"x": 1}, "dryRun": false});
-        assert_eq!(error(&closed("write,design:read"), "admin_record_save", admin).await.kind, Kind::Denied);
+        assert_eq!(error(&closed("full,design:read"), "admin_record_save", admin).await.kind, Kind::Denied);
     }
 
     #[test]
@@ -350,7 +417,7 @@ pub mod tests {
         let h = closed("read");
         let args = Args(json!({"dryRun": false}).as_object().unwrap().clone());
         for op in ops::all().filter(|o| o.group != META && o.access != Access::Read) {
-            assert!(h.allow(op, &args, &h.stores[0]).is_err(), "{}", op.name);
+            assert!(h.allow(op, &args, &h.stores[0], None).is_err(), "{}", op.name);
         }
     }
 
@@ -383,5 +450,176 @@ pub mod tests {
         assert_eq!(run("horoshop_call", write.clone()).await.unwrap_err().kind, Kind::Denied);
         let both = run("horoshop_batch", json!({"calls":[read, write]})).await.unwrap().value.to_string();
         assert!(both.contains("https://a.ua") && both.contains("denied"), "{both}");
+    }
+
+    const ONE: &str = r#"{"a":{"baseUrl":"http://127.0.0.1:9","login":"l","password":"p"}}"#;
+
+    async fn refused(h: &Arc<Hub>, name: &str, args: Value) -> bool {
+        error(h, name, args).await.kind == Kind::Denied
+    }
+
+    #[tokio::test]
+    async fn an_agent_does_everything_but_never_changes_an_order() {
+        let h = agent(ONE, r#""full,orders:read""#);
+        for (name, args) in [
+            ("orders_update", json!({"orders": [{"order_id": 1, "status": 2}], "dryRun": false})),
+            ("update_order_status", json!({"order_id": 1, "status_id": 2, "dryRun": false})),
+            ("admin_order_update", json!({"adminId": 1, "managerComment": "x", "dryRun": false})),
+            ("admin_order_delete", json!({"orderId": 1, "confirm": true, "dryRun": false})),
+            ("admin_record_save", json!({"entity": "orders", "id": 1, "set": {"x": 1}, "dryRun": false})),
+            ("admin_record_delete", json!({"entity": "orders", "ids": [1], "dryRun": false})),
+            ("call_api", json!({"function_name": "orders/update", "dryRun": false})),
+        ] {
+            let e = error(&h, name, args).await;
+            assert!(e.kind == Kind::Denied && e.message.contains("The agent «bot» may not") && e.message.contains("orders"), "{name}: {e}");
+            assert!(e.hint.unwrap().contains("horoshop-mcp agent bot"));
+        }
+        for (name, args) in [("orders_get", json!({})), ("admin_record_delete", json!({"entity": "brands", "ids": [1], "dryRun": false}))] {
+            assert_eq!(error(&h, name, args).await.kind, Kind::Network, "{name} is open");
+        }
+    }
+
+    #[tokio::test]
+    async fn one_tool_can_be_closed_and_no_tool_for_any_record_does_its_work() {
+        let h = agent(ONE, r#""full,admin_order_update:off""#);
+        assert!(refused(&h, "admin_order_update", json!({"adminId": 1, "managerComment": "x"})).await, "the plan is closed too");
+        let e = error(&h, "admin_record_save", json!({"entity": "orders", "id": 1, "set": {"x": 1}, "dryRun": false})).await;
+        assert!(e.kind == Kind::Denied && e.message.contains("horoshop_admin_order_update is limited"), "{e}");
+        assert!(refused(&h, "call_api", json!({"function_name": "orders/update", "dryRun": false})).await);
+        // The rest of the orders stays as it was.
+        for (name, args) in [
+            ("update_order_status", json!({"order_id": 1, "status_id": 2, "dryRun": false})),
+            ("admin_list", json!({"entity": "orders"})),
+            ("admin_record_save", json!({"entity": "brands", "id": 1, "set": {"x": 1}, "dryRun": false})),
+        ] {
+            assert_ne!(error(&h, name, args).await.kind, Kind::Denied, "{name}");
+        }
+    }
+
+    #[tokio::test]
+    async fn one_tool_can_be_the_only_open_one() {
+        let h = agent(ONE, r#""off,admin_blog_*:write""#);
+        let open: Vec<&str> =
+            ops::all().filter(|o| !o.always().is_empty() || o.works_with_any()).filter(|o| h.state(o) == State::Works).map(|o| o.short()).collect();
+        assert_eq!(open, ["call", "batch", "admin_blog_post_create", "admin_blog_post_update"]);
+        assert!(refused(&h, "admin_page_get", json!({"id": 1})).await && refused(&h, "admin_record_get", json!({"entity": "blog", "id": 1})).await);
+    }
+
+    #[tokio::test]
+    async fn the_level_write_changes_and_never_deletes() {
+        let h = closed("write");
+        for (name, args) in [
+            ("admin_order_delete", json!({"orderId": 1, "confirm": true, "dryRun": false})),
+            ("admin_record_delete", json!({"entity": "brands", "ids": [1], "dryRun": false})),
+            ("admin_upload_image", json!({"target": "brand_logo", "id": 5, "remove": true, "dryRun": false})),
+            ("catalog_process_images", json!({"removePrevImages": true, "dryRun": false})),
+            ("call_api", json!({"function_name": "productSet/remove", "dryRun": false})),
+            ("call_api", json!({"function_name": "hooks/unSubscribe", "dryRun": false})),
+        ] {
+            assert!(refused(&h, name, args.clone()).await, "{name} {args}");
+        }
+        for (name, args) in [
+            ("admin_order_delete", json!({"orderId": 1})),
+            ("catalog_process_images", json!({"dryRun": false})),
+            ("call_api", json!({"function_name": "catalog/import", "dryRun": false})),
+        ] {
+            assert_ne!(error(&h, name, args.clone()).await.kind, Kind::Denied, "{name} {args}");
+        }
+    }
+
+    #[test]
+    fn a_refusal_in_the_middle_of_a_call_names_the_limit_too() {
+        let refusal = |h: &Arc<Hub>| h.refusal(ops::find("catalog_import").unwrap(), &h.stores[0].name, Level::DELETE, "The old photos go away");
+        let e = refusal(&agent(ONE, r#""write""#));
+        assert!(e.message.contains("The agent «bot» may not delete in products") && e.hint.as_ref().unwrap().contains("agent bot"), "{e}");
+        let e = refusal(&agent(ONE, r#""full""#));
+        assert!(e.message.contains("this call may not delete in the store"), "a batch with less rights starts it: {e}");
+    }
+
+    #[tokio::test]
+    async fn an_agent_that_only_writes_never_gets_the_data() {
+        let h = agent(ONE, r#""off,orders:write-only,customers:write-only,settings:full""#);
+        assert!(refused(&h, "orders_get", json!({})).await);
+        let plan = error(&h, "update_order_status", json!({"order_id": 1, "status_id": 2})).await;
+        assert!(plan.kind == Kind::Denied && plan.hint.as_ref().unwrap().contains("only dryRun:false works"), "{plan}");
+        assert_eq!(error(&h, "update_order_status", json!({"order_id": 1, "status_id": 2, "dryRun": false})).await.kind, Kind::Network);
+        // A webhook sends every order to another address, so it is a way to read them.
+        let hook = json!({"event": "order_paid", "target_url": "https://x.ua/h", "dryRun": false});
+        assert!(refused(&h, "hooks_subscribe", hook).await);
+    }
+
+    #[tokio::test]
+    async fn a_batch_that_only_reads_starts_no_write() {
+        let h = agent(ONE, r#""full,batch:read""#);
+        let write = json!({"op": "update_order_status", "args": {"order_id": 1, "status_id": 2, "dryRun": false}});
+        let calls = json!({"calls": [{"op": "orders_get"}, write]});
+        let r = h.call("batch", calls.as_object().unwrap().clone()).await.unwrap().value;
+        assert_eq!((&r["results"]["0"]["error"]["code"], &r["results"]["1"]["error"]["code"]), (&json!("network"), &json!("rejected")));
+        let r = h.call("batch", json!({"calls": [write]}).as_object().unwrap().clone()).await.unwrap().value;
+        assert_eq!(r["results"]["0"]["error"]["code"], "denied");
+        assert!(refused(&agent(ONE, r#""full,batch:off""#), "batch", json!({"calls": [write]})).await);
+    }
+
+    #[tokio::test]
+    async fn the_rule_of_a_batch_works_in_the_store_that_has_it() {
+        let stores = r#"{"a":{"baseUrl":"http://127.0.0.1:9","token":"t"},"b":{"baseUrl":"http://127.0.0.1:9","token":"t"}}"#;
+        let h = agent(stores, r#"{"access":"full","stores":{"a":"full,batch:read"}}"#);
+        let run = async |store: &str| {
+            let write = json!({"op": "update_order_status", "args": {"order_id": 1, "status_id": 2, "dryRun": false}});
+            let r = h.call("batch", json!({"calls": [write], "store": store}).as_object().unwrap().clone()).await.unwrap().value;
+            r["results"]["0"]["error"].clone()
+        };
+        let (a, b) = (run("a").await, run("b").await);
+        assert!(a["code"] == "denied" && a["message"].as_str().unwrap().contains("may not make changes with horoshop_batch"), "{a}");
+        assert_eq!(b["code"], "network");
+    }
+
+    #[tokio::test]
+    async fn the_lowest_of_the_store_the_agent_and_the_program_wins() {
+        let stores = r#"{"a":{"baseUrl":"http://127.0.0.1:9","token":"t","access":"write,products:read"}}"#;
+        let h = agent(stores, r#""read,products:full,content:write""#);
+        assert_eq!(h.rights(&h.stores[0]).to_string(), "read,content:write");
+        let price = json!({"items": [{"article": "x", "price": 1}], "dryRun": false});
+        let e = error(&h, "admin_products_price_set", price).await;
+        assert!(e.message.contains("An AI in the store «a» may not change products"), "{e}");
+    }
+
+    #[tokio::test]
+    async fn an_agent_sees_only_its_stores() {
+        let h = agent(TWO, r#"{"access":"off","stores":{"b":"read"}}"#);
+        assert_eq!((h.stores().len(), h.default_store()), (1, Some("b")));
+        let list = h.call("list_stores", Map::new()).await.unwrap().value.to_string();
+        assert!(list.contains("https://b.ua") && !list.contains("https://a.ua"), "{list}");
+        assert!(refused(&h, "orders_get", json!({"store": "a"})).await && refused(&h, "check_auth", json!({"store": "a"})).await);
+        assert!(refused(&agent(TWO, r#""off""#), "orders_get", json!({})).await, "nothing is open");
+    }
+
+    #[tokio::test]
+    async fn a_new_rule_works_from_the_next_call_and_a_broken_file_closes_the_store() {
+        let dir = std::env::temp_dir().join(format!("horoshop-mcp-rules-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("agents.json");
+        // The time of the file decides, and two writes can come in one tick of the clock.
+        let write = |text: &str, age: u64| {
+            std::fs::write(&path, text).unwrap();
+            std::fs::File::open(&path).unwrap().set_modified(std::time::SystemTime::now() - Duration::from_secs(age)).unwrap();
+        };
+        write(r#"{"bot":"read"}"#, 30);
+        let stores = config::parse_stores(ONE, "test").unwrap();
+        let bot = agents::find(&path, "bot").unwrap();
+        assert_eq!(bot, Agent { name: "bot".into(), access: READ, stores: Vec::new() });
+        let h =
+            Hub::new(Config { stores, default_store: None, options: options(), source: "test".into(), agent: Some(bot), files: [None, Some(path.clone())] })
+                .unwrap();
+        let kind = async || error(&h, "orders_get", json!({})).await.kind;
+        assert_eq!(kind().await, Kind::Network);
+        write(r#"{"bot":"read,orders:off"}"#, 20);
+        assert_eq!(kind().await, Kind::Denied);
+        write(r#"{"bot":"#, 15);
+        assert_eq!(kind().await, Kind::Config, "nobody can read the rule, so nothing works");
+        write(r#"{"bot":"read"}"#, 10);
+        assert_eq!(kind().await, Kind::Network);
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(kind().await, Kind::Config, "the agent is gone");
     }
 }

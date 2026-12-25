@@ -1,0 +1,46 @@
+<script nonce=NONCE>
+const form = document.forms.rules, find = document.getElementById('find'), main = document.getElementById('main');
+const words = { works: 'працює', blind: 'без плану', plan: 'лише план', closed: 'закрито' };
+function mark() {
+  form.querySelectorAll('.tool select, section > .row select').forEach(s => {
+    s.classList.toggle('set', s.value !== '');
+    // Without a level of its own this store follows the common rule.
+    s.disabled = main.value === '';
+  });
+}
+function show(tools) {
+  const n = { works: 0, blind: 0, plan: 0, closed: 0 };
+  for (const [name, state] of Object.entries(tools)) {
+    n[state]++;
+    const badge = document.getElementById('x-' + name).querySelector('i');
+    badge.className = state;
+    badge.textContent = words[state];
+  }
+  form.querySelectorAll('section details').forEach(d => {
+    const all = d.querySelectorAll('.tool'), open = d.querySelectorAll('i.works, i.blind'), plan = d.querySelectorAll('i.plan');
+    d.querySelector('.n').textContent = `працює ${open.length} з ${all.length}` + (plan.length ? `, лише план ${plan.length}` : '');
+  });
+  document.getElementById('count').textContent = `Працює\u00a0${n.works + n.blind}, лише\u00a0план\u00a0${n.plan}, закрито\u00a0${n.closed}`;
+}
+async function check() {
+  mark();
+  const body = new URLSearchParams(new FormData(form));
+  body.set('check', '1');
+  const r = await (await fetch(location.href, { method: 'POST', body })).json();
+  document.getElementById('rule').textContent = r.error || r.rule;
+  if (r.tools) show(r.tools);
+}
+form.addEventListener('change', e => { if (e.target !== find && e.target.name !== 'name') check(); });
+find.addEventListener('input', () => {
+  const q = find.value.trim().toLowerCase();
+  form.querySelectorAll('section').forEach(s => {
+    let hits = 0;
+    s.querySelectorAll('.tool').forEach(t => { const hit = t.firstElementChild.textContent.toLowerCase().includes(q); t.hidden = !hit; hits += hit; });
+    s.hidden = !hits;
+    const d = s.querySelector('details');
+    if (d && q) d.open = hits > 0;
+  });
+});
+find.addEventListener('keydown', e => { if (e.key === 'Enter') e.preventDefault(); });
+check();
+</script>

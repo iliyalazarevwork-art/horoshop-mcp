@@ -2,6 +2,7 @@
 
 use super::orders::will_send;
 use super::{Ctx, Op};
+use crate::access::Level;
 use crate::access::Section::{self, Customers, Orders, Settings};
 use crate::error::{Result, bad_args};
 use crate::op;
@@ -51,9 +52,14 @@ pub mod hooks {
             [
                 req("event", T::Enum(&["order_created", "order_paid", "order_update", "user_signup", "user_update", "request_call_me", "comments_created"]), "What the store tells about"),
                 req("target_url", T::Str, "Your https address"), DRY,
-            ], subscribe).reach(event_sections),
-        op!(Write "horoshop_hooks_unsubscribe", "Remove a webhook", "Removes one webhook. The list of webhooks: horoshop_admin_list with entity webhook_subscribers.",
-            "вебхук відписатися отписаться", [req("id", T::Int, "Id of the subscription"), req("target_url", T::Str, "Its address"), DRY], unsubscribe).reach(every_event),
+            ], subscribe)
+            .reach(event_sections, &[&[Settings, Orders], &[Settings, Customers]])
+            // The store sends the data of every event to that address.
+            .need(|_| Level::WRITE, Level::WRITE),
+        op!(Delete "horoshop_hooks_unsubscribe", "Remove a webhook", "Removes one webhook. The list of webhooks: horoshop_admin_list with entity webhook_subscribers.",
+            "вебхук відписатися отписаться", [req("id", T::Int, "Id of the subscription"), req("target_url", T::Str, "Its address"), DRY], unsubscribe)
+            // The id of a webhook does not say its event.
+            .touches(&[Settings, Orders, Customers]),
     ];
 }
 
@@ -144,11 +150,6 @@ fn event_sections(a: &Args) -> Result<&'static [Section]> {
     })
 }
 
-/// The id of a webhook does not say its event.
-fn every_event(_: &Args) -> Result<&'static [Section]> {
-    Ok(&[Settings, Orders, Customers])
-}
-
 async fn subscribe(c: &Ctx, a: &Args) -> Result<Value> {
     https(a.need("target_url")?)?;
     let p = json!({ "event": a.need("event")?, "target_url": a.need("target_url")? });
@@ -174,7 +175,6 @@ mod tests {
     fn a_webhook_needs_the_section_of_its_event() {
         let of = |event: &str| event_sections(&Args(json!({ "event": event }).as_object().unwrap().clone())).unwrap();
         assert_eq!((of("order_paid"), of("user_signup")), (&[Settings, Orders][..], &[Settings, Customers][..]));
-        assert_eq!(every_event(&Args::default()).unwrap(), [Settings, Orders, Customers]);
     }
 
     #[test]

@@ -57,7 +57,7 @@ pub const OPS: &[Op] = &[
             req("handlers", T::List(&T::Id), "pages, products, blog, brands, filter_presets, files"), req("type", T::IntEnum(&[1, 2]), "2: /page → /page/. 1: /page/ → /page"),
             opt("keepEmpty", T::Bool, "Keep the rows with an empty address that it leaves"), DRY,
         ], slashes),
-    op!(Destructive "horoshop_admin_redirect_delete", "Delete redirects", "The old addresses give 404 after that.",
+    op!(Delete "horoshop_admin_redirect_delete", "Delete redirects", "The old addresses give 404 after that.",
         "видалити редірект удалить редирект", [opt("id", T::Id, "Redirect id"), opt("ids", T::List(&T::Id), "Several ids"), DRY], delete),
 ];
 

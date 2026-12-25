@@ -4,7 +4,7 @@ The program makes this file: `horoshop-mcp ops --markdown > docs/operations.md`.
 
 A write shows the plan first. `dryRun: false` does it. Every operation also accepts `store` (the name of the store), `pick` (return only these fields) and `allowLarge` (no limit of the size).
 
-Each group has its section of the access: `horoshop-mcp access` shows and changes it. What works with any record (a list, a call of the API, a picture, a webhook) needs the section of that record.
+A rule of the rights names the section of a group (`orders:read`) or one operation (`admin_order_update:off`). What works with any record (a list, a call of the API, a picture, a webhook) follows the section of that record. `horoshop-mcp agents` shows what each operation may do.
 
 - [Search and batch](#search-and-batch): 3
 - [Stores and access](#stores-and-access): 2
@@ -40,7 +40,7 @@ Group `meta`.
 
 ### horoshop_call
 
-*Can delete or change many records.* Runs one operation. A write shows the plan first: repeat the call with dryRun:false to do it.
+*Changes many records, or for good.* Runs one operation. A write shows the plan first: repeat the call with dryRun:false to do it.
 
 - `op` (required): `string`. Name from horoshop_find
 - `args`: `object`. Arguments of the operation
@@ -49,7 +49,7 @@ Group `meta`.
 
 ### horoshop_batch
 
-*Can delete or change many records.* Runs several operations in one request. Reads run at the same time, writes run in order. After an error the next writes do not run.
+*Changes many records, or for good.* Runs several operations in one request. Reads run at the same time, writes run in order. After an error the next writes do not run.
 
 - `calls` (required): `[{id?: string, op: string, args?: object, each?: any, pick?: [string]}]`. Up to 50 operations
 - `store`: `string`. Store for all operations
@@ -61,7 +61,7 @@ Group `setup`.
 
 ### horoshop_list_stores
 
-*Reads.* The configured stores: name, address and what this server may do there (off, read, write). Never shows logins.
+*Reads.* The configured stores: name, address and what this server may do there. Never shows logins.
 
 ### horoshop_check_auth
 
@@ -91,7 +91,7 @@ Group `orders`. Access: `orders`.
 
 ### horoshop_orders_update
 
-*Can delete or change many records.* Changes the status, the payment mark or the waybill of several orders. Status 4 (cancelled) is final: nobody can return the goods to stock later, so say returnStock with it.
+*Changes many records, or for good.* Changes the status, the payment mark or the waybill of several orders. Status 4 (cancelled) is final: nobody can return the goods to stock later, so say returnStock with it.
 
 - `orders` (required): `[{order_id: int, status?: int, tracking_code?: string, payed?: 0|1}]`. What to change in each order
 - `returnStock`: `bool`. Only with status 4, then required. true: the goods go back on stock
@@ -110,7 +110,7 @@ Group `orders`. Access: `orders`.
 
 ### horoshop_update_order_status
 
-*Can delete or change many records.* Sets the status of one order. Status 4 (cancelled) is final and needs returnStock.
+*Changes many records, or for good.* Sets the status of one order. Status 4 (cancelled) is final and needs returnStock.
 
 - `order_id` (required): `int`. Order number
 - `status_id` (required): `int`. 1 new, 2 processing, 3 delivered, 4 cancelled, 6 shipped. All of them: horoshop_orders_get_statuses
@@ -136,7 +136,7 @@ Group `orders`. Access: `orders`.
 
 ### horoshop_admin_order_update
 
-*Writes.* Changes the recipient, the delivery address, the payment method, the paid mark and the comment of the manager. Lines cannot be changed. No digits in the name. A save makes the login of this server the manager of the order.
+*Changes.* Changes the recipient, the delivery address, the payment method, the paid mark and the comment of the manager. Lines cannot be changed. No digits in the name. A save makes the login of this server the manager of the order.
 
 - `adminId` (required): `id`. Record id of the panel, from horoshop_admin_order_resolve
 - `name`: `string`. Recipient
@@ -151,7 +151,7 @@ Group `orders`. Access: `orders`.
 
 ### horoshop_admin_order_status_change
 
-*Can delete or change many records.* The only way to cancel and return the goods to stock. Status 4 is final: it needs returnStock and confirm:true.
+*Changes many records, or for good.* The only way to cancel and return the goods to stock. Status 4 is final: it needs returnStock and confirm:true.
 
 - `orderId`: `int`. Order number. Give this or adminId
 - `adminId`: `id`. Record id of the panel. It is not the order number
@@ -165,7 +165,7 @@ Group `orders`. Access: `orders`.
 
 ### horoshop_admin_order_delete
 
-*Can delete or change many records.* Deletes one order for good. A live order returns its goods to stock, a cancelled one does not. Needs confirm:true.
+*Deletes.* Deletes one order for good. A live order returns its goods to stock, a cancelled one does not. Needs confirm:true.
 
 - `orderId`: `int`. Order number. Give this or adminId
 - `adminId`: `id`. Record id of the panel. It is not the order number
@@ -184,7 +184,7 @@ Group `orders`. Access: `orders`.
 
 ### horoshop_admin_order_status_set
 
-*Writes.* The names and flags of the order statuses. Without id it creates a status. The list: horoshop_orders_get_statuses.
+*Changes.* The names and flags of the order statuses. Without id it creates a status. The list: horoshop_orders_get_statuses.
 
 - `id`: `id`. Status id. Omit to create
 - `titles`: `{ua|ru|en|pl|ro: string}`. Title by language. A new status needs ua
@@ -220,17 +220,17 @@ Group `catalog`. Access: `products`.
 
 ### horoshop_catalog_import
 
-*Can delete or change many records.* Creates products or changes the ones with the same `article`. A new product needs `title` and `parent`, and it is hidden until display_in_showcase:1 and presence. Characteristics are plain texts by the field names of the category template (horoshop_admin_template_schema). Icons go by title, not by id. `quantity` does not change the stock: horoshop_admin_product_stock_set does.
+*Changes many records, or for good.* Creates products or changes the ones with the same `article`. A new product needs `title` and `parent`, and it is hidden until display_in_showcase:1 and presence. Characteristics are plain texts by the field names of the category template (horoshop_admin_template_schema). Icons go by title, not by id. `quantity` does not change the stock: horoshop_admin_product_stock_set does. New photos delete the old ones of the product: images.override:false keeps them.
 
-- `products`: `[object]`. e.g. {article, title:{ua,ru}, price, price_old, discount, currency, presence, parent|{id}, description, short_description, seo_title, seo_description, characteristics:{…}, images:{override,links:[…]}, icons:[…]}
+- `products`: `[object]`. e.g. {article, title:{ua,ru}, price, price_old, discount, currency, presence, parent|{id}, description, short_description, seo_title, seo_description, characteristics:{…}, images:{links:[…],override:false}, icons:[…]}
 - `productsFile`: `string`. Absolute path of a JSON file with a list of products, instead of `products`
 - `verbose`: `bool`. Add the whole log of the store
 
 ### horoshop_catalog_process_images
 
-*Can delete or change many records.* Attaches photos that lie on the FTP in /content/import_images/. Names: <article>@<n>.jpg, <article>@gallery_common@<n>.jpg, <article>@gallery_360@<n>.jpg.
+*Changes many records, or for good.* Attaches photos that lie on the FTP in /content/import_images/. Names: <article>@<n>.jpg, <article>@gallery_common@<n>.jpg, <article>@gallery_360@<n>.jpg.
 
-- `removePrevImages`: `bool`. true deletes the old photos of these products, forever
+- `removePrevImages`: `bool`. true deletes the old photos of these products, forever. Needs the access full
 
 ### horoshop_icons_export
 
@@ -244,13 +244,13 @@ Group `catalog`. Access: `products`.
 
 ### horoshop_product_set_import
 
-*Writes.* Creates sets «bought together» or changes the ones with the same `article`.
+*Changes.* Creates sets «bought together» or changes the ones with the same `article`.
 
 - `items` (required): `[{article: string, title: any, products: [string], discountPercent?: number, initialPrice?: number, discountedPrice?: number, currency?: string, enabled?: bool, sortOrder?: int}]`. The sets
 
 ### horoshop_product_set_remove
 
-*Can delete or change many records.* Deletes sets by their articles. Never touches products.
+*Deletes.* Deletes sets by their articles. Never touches products.
 
 - `articles` (required): `[string]`. Articles of the sets
 
@@ -281,7 +281,7 @@ Group `customers`. Access: `customers`.
 
 ### horoshop_users_import
 
-*Writes.* Creates customers or changes the ones with the same e-mail.
+*Changes.* Creates customers or changes the ones with the same e-mail.
 
 - `users` (required): `[object]`. title and email are required. Also phone, country, city, address, note, newsletter_subscription 0|1, discount_card{discount,active,date_limit,status}; B2B: customer_group_id, balance, balance_currency, manager_id, site_link, company, role
 
@@ -295,7 +295,7 @@ Group `customers`. Access: `customers`.
 
 ### horoshop_admin_coupons_generate
 
-*Writes.* Makes discount codes in bulk. certificate: a sum of money for one use. coupon: a percent for several uses. The store invents the codes, the answer gives them. The list: horoshop_admin_list entity=coupons.
+*Changes.* Makes discount codes in bulk. certificate: a sum of money for one use. coupon: a percent for several uses. The store invents the codes, the answer gives them. The list: horoshop_admin_list entity=coupons.
 
 - `kind` (required): `certificate|coupon`. certificate takes money off, coupon takes a percent off
 - `amount` (required): `number`. Certificate: money. Coupon: percent
@@ -333,7 +333,7 @@ Group `checkout`. Access: `settings`.
 
 ### horoshop_admin_checkout_option_set
 
-*Writes.* Shows or hides one way to pay or to deliver at the checkout, and changes its name. The ids: horoshop_payment_export and horoshop_delivery_export. A new one: horoshop_admin_record_save with the entity payment_methods or delivery_methods and the id addnew.
+*Changes.* Shows or hides one way to pay or to deliver at the checkout, and changes its name. The ids: horoshop_payment_export and horoshop_delivery_export. A new one: horoshop_admin_record_save with the entity payment_methods or delivery_methods and the id addnew.
 
 - `kind` (required): `payment|delivery`. What the id is
 - `id` (required): `id`. From the export of the same kind
@@ -346,14 +346,14 @@ Group `webhooks`. Access: `settings`.
 
 ### horoshop_hooks_subscribe
 
-*Writes.* The store sends each event to your address. Up to 5 addresses for one event. Delivery takes about 5 minutes. Needs the plan Pro or higher.
+*Changes.* The store sends each event to your address. Up to 5 addresses for one event. Delivery takes about 5 minutes. Needs the plan Pro or higher.
 
 - `event` (required): `order_created|order_paid|order_update|user_signup|user_update|request_call_me|comments_created`. What the store tells about
 - `target_url` (required): `string`. Your https address
 
 ### horoshop_hooks_unsubscribe
 
-*Writes.* Removes one webhook. The list of webhooks: horoshop_admin_list with entity webhook_subscribers. Access: `settings`, `orders`, `customers`.
+*Deletes.* Removes one webhook. The list of webhooks: horoshop_admin_list with entity webhook_subscribers. Access: `settings`, `orders`, `customers`.
 
 - `id` (required): `int`. Id of the subscription
 - `target_url` (required): `string`. Its address
@@ -368,7 +368,7 @@ Group `storefront`. Access: `orders`.
 
 ### horoshop_cart_add
 
-*Writes.* Adds to the cart of the signed-in panel user at once. No order is made.
+*Changes.* Adds to the cart of the signed-in panel user at once. No order is made.
 
 - `product` (required): `id`. Article, or product id. Only digits: the id
 - `quantity`: `int`. Default 1
@@ -376,20 +376,20 @@ Group `storefront`. Access: `orders`.
 
 ### horoshop_cart_set_quantity
 
-*Writes.* Sets the quantity of one line of the test cart at once.
+*Changes.* Sets the quantity of one line of the test cart at once.
 
 - `hash` (required): `string`. Hash of a line, from horoshop_cart_get
 - `quantity` (required): `int`. 1 or more
 
 ### horoshop_cart_remove
 
-*Writes.* Removes one line of the test cart at once.
+*Changes.* Removes one line of the test cart at once.
 
 - `hash` (required): `string`. Hash of a line, from horoshop_cart_get
 
 ### horoshop_cart_apply_coupon
 
-*Writes.* Applies a coupon code to the test cart at once and says whether it works and why not.
+*Changes.* Applies a coupon code to the test cart at once and says whether it works and why not.
 
 - `code` (required): `string`. Coupon or gift card
 
@@ -415,7 +415,7 @@ Group `settings`. Access: `settings`.
 
 ### horoshop_admin_settings_checkout
 
-*Writes.* Changes the order form. Without parameters it shows the values.
+*Changes.* Changes the order form. Without parameters it shows the values.
 
 - `showEmail`: `bool`. Show the e-mail field
 - `requireEmail`: `bool`. The e-mail is required
@@ -435,7 +435,7 @@ Group `settings`. Access: `settings`.
 
 ### horoshop_admin_settings_catalog
 
-*Writes.* Changes how the catalog and the product cards work. Without parameters it shows the values.
+*Changes.* Changes how the catalog and the product cards work. Without parameters it shows the values.
 
 - `groupModifications`: `bool`. Group products by variants
 - `useGeneratedTitle`: `bool`. Make titles for variants
@@ -464,7 +464,7 @@ Group `settings`. Access: `settings`.
 
 ### horoshop_admin_settings_brand
 
-*Writes.* Changes the name, the slogan, the text about the store, the time zone. Without parameters it shows the values.
+*Changes.* Changes the name, the slogan, the text about the store, the time zone. Without parameters it shows the values.
 
 - `siteName`: `string`. Store name
 - `headerSite`: `string`. Common part of page titles
@@ -482,7 +482,7 @@ Group `settings`. Access: `settings`.
 
 ### horoshop_admin_store_info_set
 
-*Writes.* Changes the address, the working hours and the tabs of the product page: delivery, payment, return, warranty.
+*Changes.* Changes the address, the working hours and the tabs of the product page: delivery, payment, return, warranty.
 
 - `siteName`: `string`. Store name
 - `address`: `string`. Address
@@ -496,7 +496,7 @@ Group `settings`. Access: `settings`.
 
 ### horoshop_admin_settings_social_auth
 
-*Writes.* Turns the sign-in buttons on or off. Without parameters it shows the values.
+*Changes.* Turns the sign-in buttons on or off. Without parameters it shows the values.
 
 - `facebookAuth`: `bool`. Sign in with Facebook
 - `googleAuth`: `bool`. Sign in with Google
@@ -504,7 +504,7 @@ Group `settings`. Access: `settings`.
 
 ### horoshop_admin_settings_tracking
 
-*Writes.* Changes the code that stands on every page. A new value replaces the whole text. Without parameters it shows the values.
+*Changes.* Changes the code that stands on every page. A new value replaces the whole text. Without parameters it shows the values.
 
 - `scriptOnTop`: `string`. Code after the tag <body> on every page
 - `scriptOnBottom`: `string`. Code before </body>
@@ -517,7 +517,7 @@ Group `settings`. Access: `settings`.
 
 ### horoshop_admin_prro_set
 
-*Writes.* Changes the settings of Checkbox (ПРРО). Keys never come back in the answer.
+*Changes.* Changes the settings of Checkbox (ПРРО). Keys never come back in the answer.
 
 - `enabled`: `bool`. Fiscal receipts on
 - `automaticReceipts`: `bool`. Make receipts automatically
@@ -539,7 +539,7 @@ Group `settings`. Access: `settings`.
 
 ### horoshop_admin_store_contacts
 
-*Writes.* Reads the contacts of the header and of the contacts page. With contacts it replaces all rows of one language, so send the full list. Other languages stay.
+*Changes.* Reads the contacts of the header and of the contacts page. With contacts it replaces all rows of one language, so send the full list. Other languages stay.
 
 - `contacts`: `[{type: phone|viber|telegram|whatsapp|email|skype|raw, value: string, display?: string, icon?: auto|ks|vodafone|life|phone}]`. The full new list. Omit to read
 - `lang`: `ua|ru|en|pl|ro`. Default: the main one
@@ -552,7 +552,7 @@ Group `settings`. Access: `settings`.
 
 ### horoshop_admin_tracking_set
 
-*Writes.* Turns a service on or off and sets its id. Warns when the id has a wrong form. Does not turn on a service that needs an id and has none.
+*Changes.* Turns a service on or off and sets its id. Warns when the id has a wrong form. Does not turn on a service that needs an id and has none.
 
 - `service` (required): `string`. Name or id: GA4, Google Ads, GTM head, GTM noscript, Facebook Pixel, TikTok, eSputnik, Binotel
 - `enabled`: `bool`. The code is on the site
@@ -570,7 +570,7 @@ Group `seo`. Access: `content`.
 
 ### horoshop_admin_seo_settings_set
 
-*Writes.* Changes the pagination, the canonical and the breadcrumbs of the whole store.
+*Changes.* Changes the pagination, the canonical and the breadcrumbs of the whole store.
 
 - `paginationCanonicalFirstPage`: `bool`. Canonical of page 2, 3… leads to page 1
 - `paginationNoindex`: `bool`. noindex on page 2, 3…
@@ -588,7 +588,7 @@ Group `seo`. Access: `content`.
 
 ### horoshop_admin_sitemap_regenerate
 
-*Writes.* Asks Horoshop to build sitemap.xml now, for example after an import of products. Changes no data.
+*Changes.* Asks Horoshop to build sitemap.xml now, for example after an import of products. Changes no data.
 
 ### horoshop_admin_redirect_list
 
@@ -602,7 +602,7 @@ Group `seo`. Access: `content`.
 
 ### horoshop_admin_redirect_create
 
-*Writes.* An old address leads to a page of this store with a 301. The whole address counts: /old and /old/ are two redirects, a query too. Capital letters do not matter. Refuses an address that a live page or another redirect has.
+*Changes.* An old address leads to a page of this store with a 301. The whole address counts: /old and /old/ are two redirects, a query too. Capital letters do not matter. Refuses an address that a live page or another redirect has.
 
 - `uri` (required): `string`. The old address
 - `to`: `string`. Address of the page it leads to
@@ -612,7 +612,7 @@ Group `seo`. Access: `content`.
 
 ### horoshop_admin_redirect_update
 
-*Writes.* Changes the old address or the target of a redirect. A new target gives a new id.
+*Changes.* Changes the old address or the target of a redirect. A new target gives a new id.
 
 - `id` (required): `id`. From horoshop_admin_redirect_list
 - `from`: `string`. New old address
@@ -623,7 +623,7 @@ Group `seo`. Access: `content`.
 
 ### horoshop_admin_redirect_bulk_create
 
-*Writes.* Creates redirects from a list or a file, for example after a move from another platform. The dry run names every conflict. A conflict stops the whole call unless skipConflicts or force.
+*Changes.* Creates redirects from a list or a file, for example after a move from another platform. The dry run names every conflict. A conflict stops the whole call unless skipConflicts or force.
 
 - `redirects`: `[{from: string, to?: string, handler?: id, record?: id}]`. The pairs
 - `csvFile`: `string`. Absolute path: old,new in each line; comma, semicolon or tab
@@ -633,7 +633,7 @@ Group `seo`. Access: `content`.
 
 ### horoshop_admin_redirect_generate_slashes
 
-*Writes.* The generator of the panel for whole sections: type 2 makes /page → /page/ (the usual one, without it /page gives 404), type 1 the other way. It can give existing redirects a new id. The answer shows the difference.
+*Changes.* The generator of the panel for whole sections: type 2 makes /page → /page/ (the usual one, without it /page gives 404), type 1 the other way. It can give existing redirects a new id. The answer shows the difference.
 
 - `handlers` (required): `[id]`. pages, products, blog, brands, filter_presets, files
 - `type` (required): `1|2`. 2: /page → /page/. 1: /page/ → /page
@@ -641,7 +641,7 @@ Group `seo`. Access: `content`.
 
 ### horoshop_admin_redirect_delete
 
-*Can delete or change many records.* The old addresses give 404 after that.
+*Deletes.* The old addresses give 404 after that.
 
 - `id`: `id`. Redirect id
 - `ids`: `[id]`. Several ids
@@ -658,7 +658,7 @@ Group `design`. Access: `design`.
 
 ### horoshop_admin_design_set
 
-*Writes.* Merges a patch into one section: groups are merged, values and lists are replaced. Read the section first. The store builds its styles itself. A change can be taken back with horoshop_admin_design_rollback.
+*Changes.* Merges a patch into one section: groups are merged, values and lists are replaced. Read the section first. The store builds its styles itself. A change can be taken back with horoshop_admin_design_rollback.
 
 - `section` (required): `string`. Section or a deeper path: common.style
 - `patch` (required): `object`. Only what changes: {"button":{"color":"#fff"}}
@@ -672,7 +672,7 @@ Group `design`. Access: `design`.
 
 ### horoshop_admin_design_rollback
 
-*Writes.* Returns the values that the design had before one change of horoshop_admin_design_set. Give its changeId. The banners stay as they are. To do the change again, take the new changeId back.
+*Changes.* Returns the values that the design had before one change of horoshop_admin_design_set. Give its changeId. The banners stay as they are. To do the change again, take the new changeId back.
 
 - `id` (required): `int`. Id of the change
 
@@ -682,7 +682,7 @@ Group `design`. Access: `design`.
 
 ### horoshop_admin_css_set
 
-*Writes.* Replaces the CSS for computers or for phones. The side that you do not give stays. Checks brackets and quotes first. Read it before: a value replaces the whole text.
+*Changes.* Replaces the CSS for computers or for phones. The side that you do not give stays. Checks brackets and quotes first. Read it before: a value replaces the whole text.
 
 - `desktop`: `string`. Full CSS for computers
 - `mobile`: `string`. Full CSS for phones
@@ -728,7 +728,7 @@ Group `records`.
 
 ### horoshop_admin_record_save
 
-*Writes.* Sets any fields of any record. Shows «from → to» first. After the save it reads the record again and says what the store did not keep.
+*Changes.* Sets any fields of any record. Shows «from → to» first. After the save it reads the record again and says what the store did not keep.
 
 - `entity` (required): `id`. Name or number from horoshop_admin_entities, e.g. coupons, brands, pages, products
 - `id` (required): `id`. Record id, or addnew to create
@@ -742,7 +742,7 @@ Group `records`.
 
 ### horoshop_admin_record_delete
 
-*Can delete or change many records.* Deletes records forever. Check the plan: it shows what goes away.
+*Deletes.* Deletes records forever. Check the plan: it shows what goes away.
 
 - `entity` (required): `id`. Name or number from horoshop_admin_entities, e.g. coupons, brands, pages, products
 - `ids` (required): `[id]`. Record ids
@@ -755,7 +755,7 @@ Group `products`. Access: `products`.
 
 ### horoshop_admin_product_stock_set
 
-*Writes.* Sets the warehouse stock of one product by a warehouse document. `quantity` is safe to repeat, `delta` moves it again each time. catalog_import cannot set stock.
+*Changes.* Sets the warehouse stock of one product by a warehouse document. `quantity` is safe to repeat, `delta` moves it again each time. catalog_import cannot set stock.
 
 - `article`: `string`. Exact article
 - `productId`: `id`. Record id, instead of article
@@ -765,7 +765,7 @@ Group `products`. Access: `products`.
 
 ### horoshop_admin_products_price_set
 
-*Can delete or change many records.* Prices by article: `items`, or `articles` with mode absolute|percent|amount. Over 50 products needs confirmProductCount, a change over 50 % needs confirmBigChange. Gives `rollback`.
+*Changes many records, or for good.* Prices by article: `items`, or `articles` with mode absolute|percent|amount. Over 50 products needs confirmProductCount, a change over 50 % needs confirmBigChange. Gives `rollback`.
 
 - `articles`: `[string]`. Articles, exact
 - `items`: `[{article: string, price?: number, priceOld?: number}]`. A price for each article
@@ -784,7 +784,7 @@ Group `products`. Access: `products`.
 
 ### horoshop_admin_products_group_edit
 
-*Writes.* The group actions of the product list: show or hide, presence, sticker, countdown, marketplace, copy. `copy` creates products with the article copy_….
+*Changes.* The group actions of the product list: show or hide, presence, sticker, countdown, marketplace, copy. `copy` creates products with the article copy_….
 
 - `articles`: `[string]`. Articles, exact
 - `productIds`: `[id]`. Record ids, instead of or with articles
@@ -801,7 +801,7 @@ Group `products`. Access: `products`.
 
 ### horoshop_admin_products_merge
 
-*Can delete or change many records.* The other products become variants of `main`. The panel has no way to split them again.
+*Changes many records, or for good.* The other products become variants of `main`. The panel has no way to split them again.
 
 - `articles`: `[string]`. Articles, exact
 - `productIds`: `[id]`. Record ids, instead of or with articles
@@ -823,11 +823,11 @@ Group `products`. Access: `products`.
 
 ### horoshop_admin_price_import_run
 
-*Can delete or change many records.* Imports a price file into the catalog. Look first with price_import_parse. By default new products are created and existing ones updated.
+*Changes many records, or for good.* Imports a price file into the catalog. Look first with price_import_parse. By default new products are created and existing ones updated.
 
 - `url` (required): `string`. Address of the price file (xlsx, xls, csv, xml). The store downloads it, so it must be public
 - `columns`: `[any]`. One target for each column of the file: a field name or value from parse, null to skip. Default: by the headers
-- `settings`: `object`. new, exist, missed, images: values from parse. «doNothing» means: create, update, leave
+- `settings`: `object`. new, exist, missed, images: values from parse. «doNothing» means: create, update, leave. imageAppend keeps the old photos
 - `supplierId`: `id`. Default: the first one
 - `includeFirstRow`: `bool`. The first row is data, not headers
 - `confirm`: `bool`. Needed for a file with more than 50 rows
@@ -836,11 +836,11 @@ Group `products`. Access: `products`.
 
 ### horoshop_admin_import_images
 
-*Can delete or change many records.* Adds photos to products by file names: ART.jpg, ART@2.jpg, ART@gallery_common@1.jpg. With keepExistingGallery:false the old photos are removed.
+*Changes many records, or for good.* Adds photos to products by file names: ART.jpg, ART@2.jpg, ART@gallery_common@1.jpg. With keepExistingGallery:false the old photos are removed.
 
 - `files`: `[string]`. Absolute paths
 - `dir`: `string`. Or a folder, not its subfolders
-- `keepExistingGallery`: `bool`. Default true
+- `keepExistingGallery`: `bool`. Default true. false needs the access full
 
 ## Marketplace feeds
 
@@ -854,7 +854,7 @@ Group `feeds`. Access: `products`.
 
 ### horoshop_admin_feed_set
 
-*Writes.* Switches one feed on or off, or changes the secret part of its address. A new alias breaks the link that the marketplace has.
+*Changes.* Switches one feed on or off, or changes the secret part of its address. A new alias breaks the link that the marketplace has.
 
 - `feed` (required): `id`. Feed id, system name (rozetka-feed) or exact title
 - `enabled`: `bool`. The file is open by its address
@@ -863,7 +863,7 @@ Group `feeds`. Access: `products`.
 
 ### horoshop_admin_feed_generate
 
-*Writes.* Builds the XML file of an enabled feed now. The data of the store does not change.
+*Changes.* Builds the XML file of an enabled feed now. The data of the store does not change.
 
 - `feed` (required): `id`. Feed id, system name (rozetka-feed) or exact title
 
@@ -875,7 +875,7 @@ Group `feeds`. Access: `products`.
 
 ### horoshop_admin_feed_params_set
 
-*Writes.* Maps a value of the store to a value of the feed, removes a mapping, or sets the two switches of the feed.
+*Changes.* Maps a value of the store to a value of the feed, removes a mapping, or sets the two switches of the feed.
 
 - `feed` (required): `id`. Feed id, system name (rozetka-feed) or exact title
 - `action` (required): `map|unmap|flags`. map and unmap work with values, flags sets the switches
@@ -904,7 +904,7 @@ Group `api`.
 
 ### horoshop_call_api
 
-*Can delete or change many records.* Calls any function of the public API by its name, for functions that have no operation here. Functions that change data show the plan first.
+*Changes many records, or for good.* Calls any function of the public API by its name, for functions that have no operation here. Functions that change data show the plan first.
 
 - `function_name` (required): `string`. e.g. catalog/export
 - `params`: `object`. Parameters without the token
@@ -919,13 +919,13 @@ Group `dictionaries`. Access: `products`.
 
 ### horoshop_admin_dictionary_create
 
-*Writes.* A new empty dictionary. Add values with horoshop_admin_dictionary_add_value and `book`.
+*Changes.* A new empty dictionary. Add values with horoshop_admin_dictionary_add_value and `book`.
 
 - `title` (required): `string`. Name
 
 ### horoshop_admin_dictionary_rename
 
-*Writes.* Changes the name of a dictionary. Values keep their titles.
+*Changes.* Changes the name of a dictionary. Values keep their titles.
 
 - `book`: `id`. Dictionary id
 - `id`: `id`. The same as book
@@ -933,7 +933,7 @@ Group `dictionaries`. Access: `products`.
 
 ### horoshop_admin_dictionary_delete
 
-*Can delete or change many records.* Deletes a dictionary with all its values, forever. Needs confirm:true. Refused when products use a value.
+*Deletes.* Deletes a dictionary with all its values, forever. Needs confirm:true. Refused when products use a value.
 
 - `book`: `id`. Dictionary id
 - `id`: `id`. The same as book
@@ -948,7 +948,7 @@ Group `dictionaries`. Access: `products`.
 
 ### horoshop_admin_dictionary_value_set
 
-*Writes.* Sets the title of a dictionary value per language. Other languages stay. dryRun shows the current titles.
+*Changes.* Sets the title of a dictionary value per language. Other languages stay. dryRun shows the current titles.
 
 - `book`: `id`. Dictionary id
 - `id`: `id`. The same as book
@@ -957,7 +957,7 @@ Group `dictionaries`. Access: `products`.
 
 ### horoshop_admin_dictionary_add_value
 
-*Writes.* With `book`: adds the value to the dictionary. Or with `characteristic` + `article`: writes it to this product, which creates the value; then it is in use.
+*Changes.* With `book`: adds the value to the dictionary. Or with `characteristic` + `article`: writes it to this product, which creates the value; then it is in use.
 
 - `value` (required): `string`. Text of the value
 - `book`: `id`. Dictionary id, to add without a product
@@ -966,7 +966,7 @@ Group `dictionaries`. Access: `products`.
 
 ### horoshop_admin_dictionary_value_delete
 
-*Can delete or change many records.* Deletes one value forever. A value that products use stays: the store does not allow it.
+*Deletes.* Deletes one value forever. A value that products use stays: the store does not allow it.
 
 - `book`: `id`. Dictionary id
 - `id`: `id`. The same as book
@@ -988,7 +988,7 @@ Group `templates`. Access: `products`.
 
 ### horoshop_admin_product_template_set
 
-*Writes.* Sets fields of the template form, e.g. {"handler[title]":"…"}.
+*Changes.* Sets fields of the template form, e.g. {"handler[title]":"…"}.
 
 - `id` (required): `id`. Template id from horoshop_admin_product_templates
 - `set` (required): `object`. Form field → value
@@ -1001,7 +1001,7 @@ Group `templates`. Access: `products`.
 
 ### horoshop_admin_template_param_add
 
-*Writes.* A new characteristic of a template; with paramId changes one and keeps the rest. A select needs `book`.
+*Changes.* A new characteristic of a template; with paramId changes one and keeps the rest. A select needs `book`.
 
 - `template` (required): `id`. Template id from horoshop_admin_product_templates
 - `group` (required): `id`. Group id from horoshop_admin_template_schema
@@ -1021,7 +1021,7 @@ Group `templates`. Access: `products`.
 
 ### horoshop_admin_template_param_delete
 
-*Can delete or change many records.* Removes a characteristic. Products of this template lose its values forever.
+*Deletes.* Removes a characteristic. Products of this template lose its values forever.
 
 - `template` (required): `id`. Template id from horoshop_admin_product_templates
 - `paramId` (required): `id`. Field id from horoshop_admin_template_schema
@@ -1036,7 +1036,7 @@ Group `languages`. Access: `settings`.
 
 ### horoshop_admin_language_set
 
-*Writes.* Turns a language on or off and sets its name, currency and noindex. The main language stays on. This changes the whole storefront.
+*Changes.* Turns a language on or off and sets its name, currency and noindex. The main language stays on. This changes the whole storefront.
 
 - `id` (required): `id`. Language id or code
 - `site_title`: `string`. Name on the site
@@ -1056,7 +1056,7 @@ Group `languages`. Access: `settings`.
 
 ### horoshop_admin_interface_translation_set
 
-*Writes.* Sets one theme text, by `id` or by exact `key` with `lang`. Keep the words like {PRICE}.
+*Changes.* Sets one theme text, by `id` or by exact `key` with `lang`. Keep the words like {PRICE}.
 
 - `id`: `id`. Row id from horoshop_admin_interface_translation_get
 - `key`: `string`. Exact key, with lang
@@ -1077,7 +1077,7 @@ Group `content`. Access: `content`.
 
 ### horoshop_admin_page_seo_set
 
-*Writes.* Title, H1, SEO fields and body of a page or category by language. append/prepend add to the stored text without sending it again.
+*Changes.* Title, H1, SEO fields and body of a page or category by language. append/prepend add to the stored text without sending it again.
 
 - `id` (required): `id`. Page or category id
 - `parent`: `id`. Found by itself
@@ -1090,7 +1090,7 @@ Group `content`. Access: `content`.
 
 ### horoshop_admin_page_create
 
-*Writes.* Creates an info page with a working address and body, and checks that it opens. Top level texts are Ukrainian, `ru` is Russian.
+*Changes.* Creates an info page with a working address and body, and checks that it opens. Top level texts are Ukrainian, `ru` is Russian.
 
 - `parent`: `id`. Id or path. Default: the home page
 - `title` (required): `string`
@@ -1106,7 +1106,7 @@ Group `content`. Access: `content`.
 
 ### horoshop_admin_category_create
 
-*Writes.* Creates a category with SEO texts, address, cover and flags, and checks that it opens. Top level texts are Ukrainian, `ru` is Russian.
+*Changes.* Creates a category with SEO texts, address, cover and flags, and checks that it opens. Top level texts are Ukrainian, `ru` is Russian.
 
 - `parent` (required): `id`. Id or path of the parent
 - `title` (required): `string`
@@ -1128,7 +1128,7 @@ Group `content`. Access: `content`.
 
 ### horoshop_admin_category_update
 
-*Writes.* Changes only the given fields of a category: texts, address (the store adds the redirect), flags, cover.
+*Changes.* Changes only the given fields of a category: texts, address (the store adds the redirect), flags, cover.
 
 - `id` (required): `id`. Category id
 - `parent`: `id`. Found by itself
@@ -1155,7 +1155,7 @@ Group `content`. Access: `content`.
 
 ### horoshop_admin_blog_post_create
 
-*Writes.* Creates an article with texts, date and cover, and checks that it opens. Top level texts are Ukrainian, `ru` is Russian. Published unless active:false.
+*Changes.* Creates an article with texts, date and cover, and checks that it opens. Top level texts are Ukrainian, `ru` is Russian. Published unless active:false.
 
 - `title` (required): `string`
 - `announce`: `string`. Short text of the list
@@ -1178,7 +1178,7 @@ Group `content`. Access: `content`.
 
 ### horoshop_admin_blog_post_update
 
-*Writes.* Changes only the given fields. append/prepend add to the stored body or announce. The article stays in its section unless rubric is given.
+*Changes.* Changes only the given fields. append/prepend add to the stored body or announce. The article stays in its section unless rubric is given.
 
 - `id` (required): `id`. Article id
 - `title`: `string`
@@ -1206,7 +1206,7 @@ Group `content`. Access: `content`.
 
 ### horoshop_admin_banner_create
 
-*Writes.* Creates a banner with a picture in a place of the design. Refuses a place that no page shows. enabled:false keeps it hidden from buyers.
+*Changes.* Creates a banner with a picture in a place of the design. Refuses a place that no page shows. enabled:false keeps it hidden from buyers.
 
 - `section` (required): `banner_line_1|banner_line_2|banner_line_3|top|banner_line_top|banner_line_bottom`. Place in the design
 - `template` (required): `image|image_2x|image_3x|image_big|image_column|image_cover|image_small|image_wide|image_wide2x|image_wide3x|image_wideblock|product|product_big|product_column|product_cover|product_small|product_wide`. Size and form
@@ -1227,7 +1227,7 @@ Group `content`. Access: `content`.
 
 ### horoshop_admin_indexed_filter_create
 
-*Writes.* Lets search engines index the pages of the chosen filters in one category.
+*Changes.* Lets search engines index the pages of the chosen filters in one category.
 
 - `title` (required): `string`
 - `page` (required): `id`. Category id or path
@@ -1236,7 +1236,7 @@ Group `content`. Access: `content`.
 
 ### horoshop_admin_indexed_filter_update
 
-*Writes.* Changes title, category, filters or the switch of an indexed filter.
+*Changes.* Changes title, category, filters or the switch of an indexed filter.
 
 - `id` (required): `id`. Record id
 - `title`: `string`
@@ -1246,7 +1246,7 @@ Group `content`. Access: `content`.
 
 ### horoshop_admin_filter_preset_create
 
-*Writes.* A page of a category with one filter on, with own address, title and SEO texts. params like «color=8»: the number of the filter value, not the product color id.
+*Changes.* A page of a category with one filter on, with own address, title and SEO texts. params like «color=8»: the number of the filter value, not the product color id.
 
 - `page` (required): `id`. Category id or path
 - `params` (required): `string`. The filter as in the address, e.g. color=8
@@ -1259,7 +1259,7 @@ Group `content`. Access: `content`.
 
 ### horoshop_admin_filter_preset_update
 
-*Writes.* Changes only the given fields of a filter preset. append/prepend add to the stored SEO texts.
+*Changes.* Changes only the given fields of a filter preset. append/prepend add to the stored SEO texts.
 
 - `id` (required): `id`. Preset id
 - `page`: `id`. Category id or path
@@ -1277,7 +1277,7 @@ Group `content`. Access: `content`.
 
 ### horoshop_admin_upload_image
 
-*Writes.* Without target/field: puts a picture in the file library and gives its url for page texts. With target, or entity+id+field: fills that file field of a record or of the settings. remove:true clears it (library: needs filename). A replaced file is saved on disk first.
+*Changes.* Without target/field: puts a picture in the file library and gives its url for page texts. With target, or entity+id+field: fills that file field of a record or of the settings. remove:true clears it (library: needs filename). A replaced file is saved on disk first.
 
 - `target`: `header_logo|footer_logo|print_logo|mobile_logo|og_image|favicon|watermark|category_cover|brand_logo|benefit_image|color_icon|filter_color_icon|payment_icon|admin_avatar|customer_avatar|service_file`. A named field. category_cover and record fields need id
 - `entity`: `id`. With `field`: the kind of record
@@ -1288,4 +1288,4 @@ Group `content`. Access: `content`.
 - `base64`: `string`. The bytes
 - `filename`: `string`. Default: from the path or the address
 - `contentType`: `string`. Default: from the bytes
-- `remove`: `bool`. Delete instead of upload
+- `remove`: `bool`. Delete instead of upload. Needs the access full

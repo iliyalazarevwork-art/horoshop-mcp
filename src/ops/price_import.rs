@@ -3,6 +3,7 @@
 use super::images::sniff;
 use super::products::{export, find_products};
 use super::{Ctx, Op};
+use crate::access::Level;
 use crate::error::{Result, bad_args, needs_confirm, rejected, unexpected};
 use crate::net::body::query_encode;
 use crate::net::{self, File, Http, Multipart, Req};
@@ -47,19 +48,22 @@ pub const OPS: &[Op] = &[
         [
             req("url", T::Str, URL),
             opt("columns", T::List(&T::Any), "One target for each column of the file: a field name or value from parse, null to skip. Default: by the headers"),
-            opt("settings", T::Map, "new, exist, missed, images: values from parse. «doNothing» means: create, update, leave"),
+            opt("settings", T::Map, "new, exist, missed, images: values from parse. «doNothing» means: create, update, leave. imageAppend keeps the old photos"),
             opt("supplierId", T::Id, "Default: the first one"), opt("includeFirstRow", T::Bool, "The first row is data, not headers"),
             opt("confirm", T::Bool, "Needed for a file with more than 50 rows"),
             opt("confirmCatalogWide", T::Bool, "Needed when `missed` changes products that are not in the file"),
             opt("maxSteps", T::Int, "Default 60"), DRY,
-        ], run),
+        ], run)
+    // `run` asks for the right to delete by itself: the columns say if the file has photos.
+    .need(|_| Level::WRITE_ONLY, Level::FULL),
     op!(Destructive "horoshop_admin_import_images", "Upload photos by article",
         "Adds photos to products by file names: ART.jpg, ART@2.jpg, ART@gallery_common@1.jpg. With keepExistingGallery:false the old photos are removed.",
         "фото зображення картинки изображения завантажити галерея",
         [
             opt("files", T::List(&T::Str), "Absolute paths"), opt("dir", T::Str, "Or a folder, not its subfolders"),
-            opt("keepExistingGallery", T::Bool, "Default true"), DRY,
-        ], import_images),
+            opt("keepExistingGallery", T::Bool, "Default true. false needs the access full"), DRY,
+        ], import_images)
+    .need(|a| if a.bool("keepExistingGallery") == Some(false) { Level::FULL } else { Level::WRITE_ONLY }, Level::FULL),
 ];
 
 // ---- price file ---------------------------------------------------------
@@ -243,6 +247,12 @@ fn row_problems(info: &Value) -> Vec<Value> {
         .collect()
 }
 
+/// True when a column goes to a gallery and the settings do not keep what is there.
+fn replaces_photos(map: &[Option<Target>], config: &Map<String, Value>) -> bool {
+    let is_gallery = |t: &Target| serde_json::from_str::<Value>(&t.value).is_ok_and(|v| v["type"] == "gallery");
+    map.iter().flatten().any(is_gallery) && config.get("images").map(text_of).as_deref() != Some("imageAppend")
+}
+
 async fn run(c: &Ctx, a: &Args) -> Result<Value> {
     let p = parse_file(c, a.need("url")?).await?;
     let (settings, suppliers) = choices(c, &p.token).await?;
@@ -270,6 +280,11 @@ async fn run(c: &Ctx, a: &Args) -> Result<Value> {
         "rows": data_rows, "columns": columns, "settings": config, "supplier": supplier,
         "rowsSeen": articles.len(), "existing": known.len(), "new": new.iter().take(20).collect::<Vec<_>>(), "newCount": new.len(),
     });
+    let replaces = replaces_photos(&map, &config);
+    if replaces {
+        out["warnings"] =
+            json!(["The photos of the file replace the old photos of a product, and those are gone forever. With settings.images:imageAppend they stay"]);
+    }
     let wide = config.get("missed").is_some_and(|v| text_of(v) != "doNothing");
     let mut blocked = Vec::new();
     if wide && !a.flag("confirmCatalogWide") {
@@ -287,6 +302,9 @@ async fn run(c: &Ctx, a: &Args) -> Result<Value> {
     }
     if !blocked.is_empty() {
         return Err(needs_confirm(blocked.join(". ")));
+    }
+    if replaces {
+        c.may(Level::DELETE, "Without settings.images:imageAppend the old photos of a product go away forever")?;
     }
 
     let token = query_encode(&p.token);
@@ -530,6 +548,15 @@ mod tests {
         assert!(mapping(&t, &header, Some(&[json!("article")])).is_err());
         assert_eq!(mapping(&t, &header, Some(&[json!("article"), json!(null), json!("price")])).unwrap()[2].as_ref().unwrap().label, "Цена");
         assert_eq!(rows_of(&json!("[[\"a\",1]]")), [["a", "1"]]);
+    }
+
+    #[test]
+    fn a_column_with_photos_replaces_the_old_ones_unless_the_settings_keep_them() {
+        let to = |value: &str| Some(Target { group: String::new(), label: String::new(), value: value.into(), names: Vec::new() });
+        let photos = [to("article"), None, to(r#"{"id":4512,"language":null,"type":"gallery"}"#)];
+        let config = |images: &str| json!({ "images": images }).as_object().unwrap().clone();
+        assert!(replaces_photos(&photos, &config("imageOverride")) && replaces_photos(&photos, &Map::new()));
+        assert!(!replaces_photos(&photos, &config("imageAppend")) && !replaces_photos(&photos[..2], &config("imageOverride")));
     }
 
     #[test]

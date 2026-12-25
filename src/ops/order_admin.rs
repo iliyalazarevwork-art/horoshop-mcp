@@ -54,7 +54,7 @@ pub const OPS: &[Op] = &[
             ORDER_ID, ADMIN_ID, req("status", T::Int, "1 new, 2 processing, 6 shipped, 3 delivered, 4 cancelled"),
             opt("returnStock", T::Bool, "Only with status 4, then required. true: the goods go back on stock"), CONFIRM, VERIFY, STOCK_LIMIT, PROBES, ROWS, DRY,
         ], status_change),
-    op!(Destructive "horoshop_admin_order_delete", "Delete an order",
+    op!(Delete "horoshop_admin_order_delete", "Delete an order",
         "Deletes one order for good. A live order returns its goods to stock, a cancelled one does not. Needs confirm:true.",
         "видалити замовлення удалить заказ", [ORDER_ID, ADMIN_ID, VERIFY, STOCK_LIMIT, PROBES, ROWS, CONFIRM, DRY], delete),
     op!(Read "horoshop_admin_order_print_url", "Address to print a waybill",

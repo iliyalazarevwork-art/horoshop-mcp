@@ -12,16 +12,30 @@ pub fn program() -> String {
     path.map(|p| p.display().to_string()).unwrap_or_else(|_| "horoshop-mcp".into())
 }
 
-pub fn text(program: &str) -> String {
-    let json = json!({ "mcpServers": { "horoshop": { "command": program, "args": ["--tools", "compact"] } } });
-    let line = if program.contains(' ') { format!("\"{program}\"") } else { program.to_string() };
+/// The program as a person writes it in a terminal, with the agent.
+pub fn line(program: &str, agent: Option<&str>) -> String {
+    let path = if program.contains(' ') { format!("\"{program}\"") } else { program.to_string() };
+    agent.map_or(path.clone(), |a| format!("{path} --agent {a}"))
+}
+
+pub fn text(program: &str, agent: Option<&str>) -> String {
+    let mut args = vec!["--tools", "compact"];
+    args.extend(agent.iter().flat_map(|a| ["--agent", *a]));
+    let name = agent.map_or("horoshop".to_string(), |a| format!("horoshop-{a}"));
+    let json = json!({ "mcpServers": { &name: { "command": program, "args": args } } });
+    let (path, line) = (line(program, None), line(program, agent));
+    let more = agent.map(|a| format!(" --agent {a}")).unwrap_or_default();
+    let rules = match agent {
+        Some(a) => format!("What the agent may do: {path} agent {a}"),
+        None => format!("Each AI can be an agent with its own rights: {path} agents"),
+    };
     format!(
         "\
 One command adds the server:
 
-  Claude Code  claude mcp add --scope user horoshop -- {line}
-  Codex        codex mcp add horoshop -- {line} --tools compact
-  Gemini CLI   gemini mcp add --scope user horoshop {line} -- --tools compact
+  Claude Code  claude mcp add --scope user {name} -- {line}
+  Codex        codex mcp add {name} -- {line} --tools compact
+  Gemini CLI   gemini mcp add --scope user {name} {path} -- --tools compact{more}
 
 Cursor, Windsurf and most other programs: put this into the JSON file with their settings
 
@@ -30,8 +44,7 @@ Cursor, Windsurf and most other programs: put this into the JSON file with their
 With \"--tools compact\" the model sees 3 tools that reach every operation, not the whole list.
 Claude does not need it: it loads the tools on demand.
 
-What the AI may do in each store: {line} access
-One program can have less: add \"--access read\" to its line, in JSON \"--access\", \"read\".
+{rules}
 
 Where the file of each program is: {GUIDE}
 "
@@ -52,11 +65,18 @@ mod tests {
     #[test]
     fn the_printed_settings_start_the_program_from_its_full_path() {
         let path = r"C:\Users\Ілля Л\horoshop-mcp.exe";
-        let t = text(path);
+        let t = text(path, None);
         let one = &block(&t)["mcpServers"]["horoshop"];
         assert_eq!((&one["command"], &one["args"]), (&json!(path), &json!(["--tools", "compact"])));
         assert!(t.contains(&format!("horoshop -- \"{path}\"")), "a path with a space needs quotes in a terminal: {t}");
-        assert!(text("/bin/horoshop-mcp").contains("horoshop -- /bin/horoshop-mcp\n"));
+        assert!(text("/bin/horoshop-mcp", None).contains("horoshop -- /bin/horoshop-mcp\n"));
+    }
+
+    #[test]
+    fn each_agent_gets_its_own_server_with_its_name() {
+        let t = text("/bin/horoshop-mcp", Some("support"));
+        assert_eq!(block(&t)["mcpServers"]["horoshop-support"]["args"], json!(["--tools", "compact", "--agent", "support"]));
+        assert_eq!(t.matches("--agent support").count(), 3, "every command has the agent: {t}");
     }
 
     #[test]

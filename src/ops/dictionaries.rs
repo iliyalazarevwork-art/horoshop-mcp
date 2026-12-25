@@ -22,7 +22,7 @@ pub const OPS: &[Op] = &[
     op!(Write "horoshop_admin_dictionary_rename", "Rename a dictionary", "Changes the name of a dictionary. Values keep their titles.",
         "перейменувати довідник переименовать справочник",
         [opt("book", T::Id, BOOK), opt("id", T::Id, ALIAS), req("title", T::Str, "New name"), DRY], rename),
-    op!(Destructive "horoshop_admin_dictionary_delete", "Delete a dictionary",
+    op!(Delete "horoshop_admin_dictionary_delete", "Delete a dictionary",
         "Deletes a dictionary with all its values, forever. Needs confirm:true. Refused when products use a value.",
         "видалити довідник удалить справочник",
         [opt("book", T::Id, BOOK), opt("id", T::Id, ALIAS), opt("confirm", T::Bool, "Must be true to delete"), DRY], delete),
@@ -39,7 +39,7 @@ pub const OPS: &[Op] = &[
             req("value", T::Str, "Text of the value"), opt("book", T::Id, "Dictionary id, to add without a product"),
             opt("characteristic", T::Str, "Field name of the product, as in the catalog export"), opt("article", T::Str, "Article of the product"), DRY,
         ], add_value),
-    op!(Destructive "horoshop_admin_dictionary_value_delete", "Delete a dictionary value", "Deletes one value forever. A value that products use stays: the store does not allow it.",
+    op!(Delete "horoshop_admin_dictionary_value_delete", "Delete a dictionary value", "Deletes one value forever. A value that products use stays: the store does not allow it.",
         "видалити значення удалить значение довідник",
         [opt("book", T::Id, BOOK), opt("id", T::Id, ALIAS), req("valueId", T::Id, VALUE), DRY], value_delete),
 ];

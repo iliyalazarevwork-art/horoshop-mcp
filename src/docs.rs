@@ -37,8 +37,9 @@ pub fn operations() -> String {
          The program makes this file: `horoshop-mcp ops --markdown > docs/operations.md`.\n\n\
          A write shows the plan first. `dryRun: false` does it. Every operation also accepts `store` (the name of the store), \
          `pick` (return only these fields) and `allowLarge` (no limit of the size).\n\n\
-         Each group has its section of the access: `horoshop-mcp access` shows and changes it. What works with any record \
-         (a list, a call of the API, a picture, a webhook) needs the section of that record.\n\n",
+         A rule of the rights names the section of a group (`orders:read`) or one operation (`admin_order_update:off`). \
+         What works with any record (a list, a call of the API, a picture, a webhook) follows the section of that record. \
+         `horoshop-mcp agents` shows what each operation may do.\n\n",
     );
     for (group, title) in GROUPS {
         let n = ops::all().filter(|o| o.group == *group).count();
@@ -69,8 +70,9 @@ fn anchor(title: &str) -> String {
 fn one(s: &mut String, op: &Op) {
     let access = match op.access {
         Access::Read => "Reads",
-        Access::Write => "Writes",
-        Access::Destructive => "Can delete or change many records",
+        Access::Write => "Changes",
+        Access::Destructive => "Changes many records, or for good",
+        Access::Delete => "Deletes",
     };
     let own = op.sections(&Args::default()).ok().filter(|s| *s != of_group(op.group)).map(access_of).unwrap_or_default();
     let _ = write!(s, "\n### {}\n\n*{access}.* {}{own}\n", op.name, op.about);

@@ -39,7 +39,7 @@ pub const OPS: &[Op] = &[
         ], param_add),
     op!(Read "horoshop_admin_template_param_books", "Dictionaries for a field", "The dictionaries a select field can use, as `book_<id>`.",
         "довідники для характеристики справочники", [opt("template", T::Id, TEMPLATE)], param_books),
-    op!(Destructive "horoshop_admin_template_param_delete", "Delete a template field", "Removes a characteristic. Products of this template lose its values forever.",
+    op!(Delete "horoshop_admin_template_param_delete", "Delete a template field", "Removes a characteristic. Products of this template lose its values forever.",
         "видалити характеристику удалить поле", [req("template", T::Id, TEMPLATE), req("paramId", T::Id, "Field id from horoshop_admin_template_schema"), DRY], param_delete),
 ];
 
