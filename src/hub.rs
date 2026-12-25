@@ -175,7 +175,8 @@ impl Hub {
         let store = if matches!(op.group, META | "setup") { None } else { Some(self.store(common.store.as_deref())?) };
         let ctx = Ctx { store, hub: self.clone(), picked: !common.pick.is_empty() };
         let value = (op.run)(&ctx, &args).await?;
-        let value = if common.pick.is_empty() { value } else { output::pick(&value, &common.pick) };
+        let mut value = if common.pick.is_empty() { value } else { output::pick(&value, &common.pick) };
+        output::whole_numbers(&mut value);
         Ok(Answer { value, allow_large: common.allow_large })
     }
 
