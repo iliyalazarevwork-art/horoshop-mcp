@@ -60,11 +60,12 @@ It puts one file into `~/.local/bin` (Windows: `%LOCALAPPDATA%\Programs\horoshop
 ## Add a store
 
 1. In the admin panel of the store make a separate administrator for the server.
-2. Run `horoshop-mcp login`. A page opens on your computer. Enter the address of the store, the login and the password. The login is the «Логін» field, not the e-mail.
+2. Run `horoshop-mcp login`. A page opens on your computer. Enter the address of the store, the login and the password. The login is the «Логін» field, not the e-mail. Choose what the AI may do: only read, or read and change.
 3. Run `horoshop-mcp doctor`. It checks the access.
 
 ```
-test https://myshop.com.ua
+myshop https://myshop.com.ua
+  Access of the AI: read
   ✅ Public API  421 ms
   ✅ Admin panel 194 ms, role owner
 ```
@@ -90,6 +91,40 @@ Then ask in your own words:
 - «Зроби 301 редиректи з цього списку»
 - «Заповни SEO title і description для категорії «Сукні», спочатку покажи, що зміниться»
 
+## What the AI may do
+
+Each store has its access. You choose it when you add the store. Later one command shows it and changes it:
+
+```bash
+horoshop-mcp access                                      # show
+horoshop-mcp access myshop read                          # only read
+horoshop-mcp access myshop read,content:write            # read everything, change only pages and SEO
+horoshop-mcp access myshop write,orders:off,customers:off
+```
+
+| Level | What works |
+|---|---|
+| `off` | Nothing. The AI does not see this section |
+| `read` | It reads and shows the plan of a change |
+| `write` | It also makes the change |
+
+The first level is for the whole store. After it come the exceptions, one for a section:
+
+| Section | What is in it |
+|---|---|
+| `orders` | Orders with the name, the phone and the address of the buyer, order statuses, sales reports, the test cart |
+| `customers` | Customers, their groups and price levels, coupons, reviews, callback requests |
+| `products` | Products, prices, stock, photos, brands, characteristics, marketplace feeds |
+| `content` | Pages, categories, blog, banners, filters, SEO, redirects |
+| `design` | Theme and CSS |
+| `settings` | Settings of the store, payment, delivery, currencies, languages, scripts, webhooks |
+
+- **People are in two sections.** To hide them from the AI, close `orders` and `customers`.
+- **`settings:write` is almost everything**: the scripts of the site are there. A webhook also needs the section of its event. A new administrator needs `write` in every section.
+- **One AI can have less than the others.** Add `--access read` to its command. The lower of the two limits wins.
+- **Restart the AI program** after a change.
+- **The access works only inside this server.** An AI that runs commands on your computer can open the file with the stores and the password. Let such a program ask you before each command.
+
 ## Choose the tools
 
 The model reads the list of tools at the start of a chat. A short list costs less.
@@ -100,12 +135,12 @@ The model reads the list of tools at the start of a chat. A short list costs les
 | `--tools compact` | 3 tools: find, call, batch. They reach every operation |
 | `--tools orders,catalog` | Only these groups |
 | `--tools compact,orders` | 3 tools that reach only the orders |
-| `--read-only` | Every change of a store is refused |
 
 `horoshop-mcp ops` prints the operations. The groups are in [the reference](docs/operations.md).
 
 ## Safety
 
+- **[Access by section](#what-the-ai-may-do).** Only read, or read and change, for the whole store or for a part of it.
 - **A plan first.** Without `dryRun: false` a write returns «from → to» and changes nothing. The exceptions are the test cart, the sitemap and the file of a feed: they have nothing to plan.
 - **A second read.** After a save the server reads the record again. A lost value is an error, not a success.
 - **A confirmation** for what cannot be taken back or changes many records: a cancelled order, a price of more than 50 products, a change of more than 50 %.
@@ -134,7 +169,8 @@ Options of the command line are stronger than the environment.
 | `HOROSHOP_STORES` | | The same JSON as text |
 | `HOROSHOP_DEFAULT_STORE` | `--store` | The store for calls that do not name one |
 | `HOROSHOP_TOOLS` | `--tools` | The set of tools |
-| `HOROSHOP_READ_ONLY` | `--read-only` | `1`: refuse every change |
+| `HOROSHOP_ACCESS` | `--access` | [What the AI may do](#what-the-ai-may-do) in every store. Default `write` |
+| `HOROSHOP_READ_ONLY` | `--read-only` | `1`: the same as the access `read` |
 | `HOROSHOP_BASE_URL`, `HOROSHOP_LOGIN`, `HOROSHOP_PASSWORD` | | One store without a file |
 | `HOROSHOP_TOKEN` | | A ready token of the public API instead of a login |
 | `HOROSHOP_MAX_RESPONSE_BYTES` | | The longest answer. Default 40000 |
@@ -147,9 +183,11 @@ The file with the stores:
 
 ```json
 {
-  "myshop": { "baseUrl": "https://myshop.com.ua", "login": "api-user", "password": "…" }
+  "myshop": { "baseUrl": "https://myshop.com.ua", "login": "api-user", "password": "…", "access": "read,content:write" }
 }
 ```
+
+Without `access` a store has `write`.
 
 ## Move from another server
 

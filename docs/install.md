@@ -20,7 +20,9 @@ Before you start, make a separate administrator for the server in the admin pane
 
 To change them later, open the same page and click the extension.
 
-Claude keeps the password in the protected storage of the system: Keychain on macOS, Credential Manager on Windows. «Тільки читати» refuses every change of the store.
+Claude keeps the password in the protected storage of the system: Keychain on macOS, Credential Manager on Windows.
+
+Two fields say what Claude may do. «Тільки читати» refuses every change of the store. «Права за розділами» is for exact rules, for example `write,orders:off`. [All levels and sections](../README.md#what-the-ai-may-do).
 
 One extension works with one store. For several stores [install the program](#install-the-program) and use the [JSON file](#programs-with-a-json-file).
 
@@ -43,7 +45,7 @@ It puts one file into `~/.local/bin` (Windows: `%LOCALAPPDATA%\Programs\horoshop
 Then two commands:
 
 ```bash
-horoshop-mcp login      # opens a page on your computer: the address of the store, the login, the password
+horoshop-mcp login      # opens a page on your computer: the store, the login, the password, what the AI may do
 horoshop-mcp connect    # prints the settings for your AI program, with the full path
 ```
 
@@ -188,6 +190,7 @@ Your program is not here? Every program with MCP over stdio works. It needs only
 | «Api module is not available» | Ask the support of Horoshop to turn the public API on. The operations of the admin panel work without it |
 | The API does not accept the login, but the panel does | The API needs the «Логін» of the administrator, not the e-mail |
 | The program says that there are too many tools | Add `--tools compact` |
+| The AI says `denied` | The access of the store does not allow it: `horoshop-mcp access` shows and changes it. In Claude Desktop open the page of the extension |
 
 ## Update and remove
 
