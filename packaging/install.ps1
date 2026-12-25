@@ -20,17 +20,19 @@
     try {
         Invoke-WebRequest "$from/$name.zip" -OutFile "$tmp\$name.zip" -UseBasicParsing
         Expand-Archive "$tmp\$name.zip" $tmp
+        $new = "$tmp\horoshop-mcp\horoshop-mcp.exe"
+        $version = & $new --version
         # Windows does not replace a program that works now, but it renames it.
         Remove-Item $old -Force -ErrorAction SilentlyContinue
         if (Test-Path $exe) { Move-Item $exe $old -Force }
-        Copy-Item "$tmp\horoshop-mcp\horoshop-mcp.exe" $exe
+        Copy-Item $new $exe
         Remove-Item $old -Force -ErrorAction SilentlyContinue
     }
     finally {
-        Remove-Item $tmp -Recurse -Force
+        Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
     }
 
-    "Installed: $(& $exe --version) in $dir"
+    "Installed: $version in $dir"
     ''
     'Next:'
     "  & `"$exe`" login      add your store"
