@@ -349,6 +349,9 @@ async fn with_address(c: &Ctx, e: &mut Edit, id: &str, parent: Option<&str>) -> 
 async fn record_save(c: &Ctx, a: &Args) -> Result<Value> {
     let kind = kind_of(a)?;
     let (id, parent) = (a.need("id")?, a.str("parent"));
+    if kind.slug == "coupons" && matches!(id, NEW | "0") {
+        return Err(bad_args("The panel has no form for one new coupon").hint("horoshop_admin_coupons_generate makes them, count:1 is one coupon"));
+    }
     let mut e = edit_of(a, kind)?;
     if kind.handler == kinds::PAGES && !kind.is_single() {
         // The form of a new page does not say which parent it has.

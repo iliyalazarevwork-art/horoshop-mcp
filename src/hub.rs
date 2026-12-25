@@ -146,7 +146,8 @@ impl Hub {
     pub fn op(&self, name: &str) -> Result<&'static Op> {
         let op = ops::find(name).ok_or_else(|| {
             let like: Vec<&str> = ops::search::search(name, None, 5).into_iter().map(|o| o.name).collect();
-            not_found(format!("There is no operation «{name}»")).hint(format!("Similar: {}. horoshop_find searches by words", like.join(", ")))
+            let search = if self.set.compact { ". horoshop_find searches by words" } else { "" };
+            not_found(format!("There is no operation «{name}»")).hint(format!("Similar: {}{search}", like.join(", ")))
         })?;
         if !self.set.allows(op) {
             return Err(Error::new(Kind::BadArgs, format!("{} is off in this server (HOROSHOP_TOOLS)", op.name)));

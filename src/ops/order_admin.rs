@@ -555,9 +555,12 @@ async fn status_set(c: &Ctx, a: &Args) -> Result<Value> {
 /// The reports of one period, short. `reports` is `[{name, metrics, data, filters}]`.
 fn period(reports: &[&Value], top: usize) -> Value {
     let report = |name: &str| reports.iter().find(|r| r["name"] == name);
+    let step = report("orders").map(|r| r["detailing"]["name"].clone()).unwrap_or_default();
     let metrics = |name: &str| -> Value {
         let map = report(name).and_then(|r| r["metrics"].as_object());
-        Value::Object(map.into_iter().flatten().map(|(k, m)| (k.clone(), m["value"].clone())).collect())
+        // The panel divides by the number of steps, so «per day» is true only when a step is a day.
+        let known = map.into_iter().flatten().filter(|(k, _)| step == "daily" || !k.ends_with("PerDay"));
+        Value::Object(known.map(|(k, m)| (k.clone(), m["value"].clone())).collect())
     };
     let rows = |name: &str| report(name).and_then(|r| r["data"].as_array()).into_iter().flatten();
     let take = |row: &Value, keys: &[&str]| -> Map<String, Value> { keys.iter().filter_map(|k| Some((k.to_string(), row.get(*k)?.clone()))).collect() };
@@ -590,7 +593,7 @@ fn period(reports: &[&Value], top: usize) -> Value {
         "conversion": metrics("conversion"),
         "topProducts": products("topProducts"),
         "topFavorites": products("topFavorites"),
-        "step": report("orders").map(|r| r["detailing"]["name"].clone()),
+        "step": step,
         "ordersRows": steps("orders", &["quantity", "sum", "averageCheck"]),
         "conversionRows": steps("conversion", &["visitors", "created", "started", "completed", "delivered"]),
     })
@@ -731,6 +734,17 @@ mod tests {
         assert_eq!((&v["from"], &v["to"], &v["orders"]["totalSum"], &v["step"]), (&json!("2026-01-05"), &json!("2026-01-11"), &json!(10), &json!("daily")));
         assert_eq!(v["ordersRows"], json!([{"quantity":1,"sum":10,"averageCheck":10,"from":"2026-01-05"}]));
         assert_eq!(v["topProducts"], json!([{"article":"A","title":"T","sum":10}]));
+    }
+
+    #[test]
+    fn an_average_for_a_day_needs_steps_of_a_day() {
+        // The panel divides 139 orders by 12 months and calls it «per day».
+        let of = |step: &str| {
+            let r = json!({"name":"orders","metrics":{"totalOrders":{"value":139},"ordersPerDay":{"value":11.58}},"filters":{},"detailing":{"name":step},"data":[]});
+            period(&[&r], 1)["orders"].clone()
+        };
+        assert_eq!(of("monthly"), json!({"totalOrders":139}));
+        assert_eq!(of("daily"), json!({"totalOrders":139,"ordersPerDay":11.58}));
     }
 
     #[test]

@@ -67,6 +67,11 @@ fn plain(n: f64) -> String {
     if n.fract() == 0.0 { format!("{n:.0}") } else { n.to_string() }
 }
 
+/// The same for an answer: a whole amount has no `.0`.
+fn number(n: f64) -> Value {
+    if n.fract() == 0.0 { json!(n as i64) } else { json!(n) }
+}
+
 /// The codes with this value and this last day.
 fn alike(o: &Order) -> Result<Query> {
     let n = plain(o.amount);
@@ -80,7 +85,7 @@ fn alike(o: &Order) -> Result<Query> {
 
 async fn generate(c: &Ctx, a: &Args) -> Result<Value> {
     let o = order(a)?;
-    let mut out = json!({ "kind": a.need("kind")?, "amount": o.amount, "unit": if o.certificate { "money" } else { "percent" }, "count": o.count, "validUntil": o.until });
+    let mut out = json!({ "kind": a.need("kind")?, "amount": number(o.amount), "unit": if o.certificate { "money" } else { "percent" }, "count": o.count, "validUntil": o.until });
     if !o.certificate {
         out["usesPerCoupon"] = json!(o.uses);
     }

@@ -190,14 +190,18 @@ async fn set(c: &Ctx, a: &Args) -> Result<Value> {
     let mut after = Service::of(&id, &form);
     after.enabled = a.bool("enabled").unwrap_or(after.enabled);
     after.identifier = a.str("identifier").map_or(after.identifier, |s| s.trim().to_string());
-    let without_id = after.enabled && after.needs_id && after.identifier.is_empty();
-    if without_id && !a.dry() && !a.flag("force") {
-        return Err(needs_confirm(format!("«{}» needs an id, and it has none. A broken script would stand on every page", after.title))
-            .hint("Give identifier, or pass force:true"));
+    let without_id = (after.enabled && after.needs_id && after.identifier.is_empty() && !a.flag("force"))
+        .then(|| format!("«{}» needs an id, and it has none. A broken script would stand on every page", after.title));
+    if let (Some(why), false) = (&without_id, a.dry()) {
+        return Err(needs_confirm(why).hint("Give identifier, or pass force:true"));
     }
     let (mut out, _) = c.admin().apply(&t, form, &e, a.dry()).await?;
     out["id"] = json!(id);
     out["service"] = json!(after.title);
+    if let Some(why) = without_id {
+        out["blocked"] = json!([format!("{why}. Give identifier, or pass force:true")]);
+        return Ok(out);
+    }
     let problems = after.problems();
     if !problems.is_empty() {
         out["warning"] = json!(problems.join(". "));
