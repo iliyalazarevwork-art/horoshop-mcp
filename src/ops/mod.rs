@@ -12,12 +12,17 @@ use futures_util::future::BoxFuture;
 use serde_json::{Value, json};
 use std::sync::Arc;
 
+pub mod banners;
+pub mod blog;
 pub mod catalog;
 pub mod dictionaries;
+pub mod filters;
+pub mod images;
 pub mod languages;
 pub mod meta;
 pub mod order_admin;
 pub mod orders;
+pub mod pages;
 pub mod records;
 pub mod search;
 pub mod seo;
@@ -25,6 +30,7 @@ pub mod settings;
 pub mod setup;
 pub mod shop;
 pub mod templates;
+pub mod texts;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Access {
@@ -126,6 +132,11 @@ const MODULES: &[&[Op]] = &[
     dictionaries::OPS,
     templates::OPS,
     languages::OPS,
+    pages::OPS,
+    blog::OPS,
+    banners::OPS,
+    filters::OPS,
+    images::OPS,
 ];
 
 pub fn all() -> impl Iterator<Item = &'static Op> {
