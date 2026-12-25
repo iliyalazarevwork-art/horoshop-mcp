@@ -1,0 +1,4 @@
+# The program for Windows carries the runtime of Visual C++ inside. Without this line
+# it does not start on a computer that has never installed that runtime.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

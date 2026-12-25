@@ -1,0 +1,63 @@
+{
+  "$schema": "https://raw.githubusercontent.com/modelcontextprotocol/mcpb/main/schemas/mcpb-manifest-v0.3.schema.json",
+  "manifest_version": "0.3",
+  "name": "horoshop-mcp",
+  "display_name": "Магазин на Хорошопі",
+  "version": "0.0.0",
+  "description": "Замовлення, товари, SEO, редиректи, фіди й налаштування магазину в чаті з Claude. Неофіційний проєкт.",
+  "long_description": "Claude працює з магазином на Хорошопі: читає замовлення і звіти, знаходить і править товари, категорії, SEO, редиректи, фіди, дизайн і налаштування.\n\n- **Спочатку план.** Перед зміною сервер показує, що було і що стане.\n- **Пароль не йде в чат.** Claude Desktop тримає його в захищеному сховищі системи.\n- **Нічого зайвого.** Програма говорить тільки з магазином, статистику не збирає.\n\nПотрібні адреса магазину та окремий адміністратор для Claude. Його створюють в адмінці магазину.\n\nЦе не продукт Хорошопа. Нову задачу спочатку пробуйте на тестовому магазині.",
+  "author": { "name": "Illia Lazariev", "url": "https://github.com/iliyalazarevwork-art" },
+  "repository": { "type": "git", "url": "https://github.com/iliyalazarevwork-art/horoshop-mcp" },
+  "homepage": "https://github.com/iliyalazarevwork-art/horoshop-mcp",
+  "documentation": "https://github.com/iliyalazarevwork-art/horoshop-mcp/blob/main/docs/install.uk.md",
+  "support": "https://github.com/iliyalazarevwork-art/horoshop-mcp/issues",
+  "icon": "icon.png",
+  "license": "MIT",
+  "keywords": ["horoshop", "хорошоп", "ecommerce", "orders", "catalog", "seo"],
+  "server": {
+    "type": "binary",
+    "entry_point": "server/horoshop-mcp",
+    "mcp_config": {
+      "command": "${__dirname}/server/horoshop-mcp",
+      "args": [],
+      "env": {
+        "HOROSHOP_BASE_URL": "${user_config.address}",
+        "HOROSHOP_LOGIN": "${user_config.login}",
+        "HOROSHOP_PASSWORD": "${user_config.password}",
+        "HOROSHOP_READ_ONLY": "${user_config.read_only}"
+      },
+      "platform_overrides": {
+        "win32": { "command": "${__dirname}/server/horoshop-mcp.exe" }
+      }
+    }
+  },
+  "user_config": {
+    "address": {
+      "type": "string",
+      "title": "Адреса магазину",
+      "description": "Наприклад: myshop.com.ua",
+      "required": true
+    },
+    "login": {
+      "type": "string",
+      "title": "Логін адміністратора",
+      "description": "Поле «Логін» з картки адміністратора, не пошта",
+      "required": true
+    },
+    "password": {
+      "type": "string",
+      "title": "Пароль",
+      "description": "Лишається на цьому компʼютері, у захищеному сховищі системи",
+      "sensitive": true,
+      "required": true
+    },
+    "read_only": {
+      "type": "boolean",
+      "title": "Тільки читати",
+      "description": "Claude дивиться магазин, але нічого в ньому не міняє",
+      "default": false,
+      "required": false
+    }
+  },
+  "compatibility": { "platforms": ["darwin", "win32"] }
+}

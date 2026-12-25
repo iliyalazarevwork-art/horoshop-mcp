@@ -1,14 +1,14 @@
 name: Release
 
-# A tag like v0.1.0 builds the program for every system and attaches it to a release.
-# A run by hand builds and starts the same programs, but publishes nothing.
+# A tag like v0.1.0 builds the files for every system, checks them and publishes a release.
+# A run by hand builds and checks the same files, but publishes nothing.
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
@@ -16,39 +16,124 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-latest, target: aarch64-apple-darwin }
-          - { os: macos-latest, target: x86_64-apple-darwin }
+          # One program for both kinds of Mac.
+          - { name: macos, os: macos-latest, targets: aarch64-apple-darwin x86_64-apple-darwin }
           # The oldest Ubuntu of GitHub: the program then starts on older servers too.
-          - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu }
-          - { os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu }
-          - { os: windows-latest, target: x86_64-pc-windows-msvc }
+          - { name: linux-x64, os: ubuntu-22.04, targets: x86_64-unknown-linux-gnu }
+          - { name: linux-arm64, os: ubuntu-22.04-arm, targets: aarch64-unknown-linux-gnu }
+          - { name: windows, os: windows-latest, targets: x86_64-pc-windows-msvc }
     runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v7
-      - run: rustup toolchain install stable --profile minimal --target ${{ matrix.target }}
-      - run: cargo build --release --locked --target ${{ matrix.target }}
-      - name: Pack
-        shell: bash
-        run: |
-          name="horoshop-mcp-${{ matrix.target }}"
-          mkdir "$name"
-          cp target/${{ matrix.target }}/release/horoshop-mcp* "$name/" 2>/dev/null || true
-          rm -f "$name"/*.d "$name"/*.pdb
-          cp README.md LICENSE THIRD_PARTY_NOTICES.md "$name/"
-          if [ "$RUNNER_OS" = Windows ]; then 7z a "$name.zip" "$name"; else tar czf "$name.tar.gz" "$name"; fi
-          ls -l "$name" "$name".*
-      - name: The packed program starts and answers
-        shell: bash
-        run: |
-          cd "horoshop-mcp-${{ matrix.target }}"
-          ./horoshop-mcp --version
-          echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}' \
-            | ./horoshop-mcp | grep -o '"serverInfo":{[^}]*}'
-      - name: Upload
+      - name: The tag is the version of the program
         if: github.ref_type == 'tag'
+        run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+      - name: Build
+        run: |
+          for target in ${{ matrix.targets }}; do
+            rustup toolchain install stable --profile minimal --target "$target"
+            cargo build --release --locked --target "$target"
+          done
+      - name: Pack
+        run: |
+          mkdir horoshop-mcp
+          cp README.md LICENSE THIRD_PARTY_NOTICES.md horoshop-mcp/
+          case "${{ matrix.name }}" in
+            macos) lipo -create target/*/release/horoshop-mcp -output horoshop-mcp/horoshop-mcp ;;
+            windows) cp target/*/release/horoshop-mcp.exe horoshop-mcp/ ;;
+            *) cp target/*/release/horoshop-mcp horoshop-mcp/ ;;
+          esac
+          if [ "${{ matrix.name }}" = windows ]; then
+            7z a horoshop-mcp-windows.zip horoshop-mcp
+          else
+            tar czf "horoshop-mcp-${{ matrix.name }}.tar.gz" horoshop-mcp
+          fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.name }}
+          path: horoshop-mcp-${{ matrix.name }}.*
+          if-no-files-found: error
+
+  claude-desktop:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { path: files, merge-multiple: true }
+      - run: packaging/claude-desktop/pack.sh files
+      - uses: actions/upload-artifact@v7
+        with:
+          name: claude-desktop
+          path: files/horoshop-mcp.mcpb
+          if-no-files-found: error
+
+  # A person installs exactly these files, so they are checked in the same way.
+  check:
+    needs: claude-desktop
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-22.04, ubuntu-22.04-arm, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
         shell: bash
+    env:
+      HELLO: '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { path: files, merge-multiple: true }
+      - name: Install, then update over the first copy
+        if: runner.os != 'Windows'
+        run: |
+          for i in 1 2; do HOROSHOP_MCP_FROM="file://$PWD/files" sh packaging/install.sh; done
+          echo "PROGRAM=$HOME/.local/bin/horoshop-mcp" >> "$GITHUB_ENV"
+      - name: Install, then update over a copy that works
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $web = Start-Process python -ArgumentList '-m', 'http.server', '8123', '--bind', '127.0.0.1', '--directory', 'files' -PassThru
+          Start-Sleep 3
+          $env:HOROSHOP_MCP_FROM = 'http://127.0.0.1:8123'
+          $exe = "$env:LOCALAPPDATA\Programs\horoshop-mcp\horoshop-mcp.exe"
+          Get-Content packaging/install.ps1 -Raw | Invoke-Expression
+          $busy = Start-Process $exe -ArgumentList 'login' -PassThru
+          Start-Sleep 1
+          Get-Content packaging/install.ps1 -Raw | Invoke-Expression
+          Stop-Process $busy, $web
+          Add-Content $env:GITHUB_ENV "PROGRAM=$($exe.Replace('\', '/'))"
+      - name: The installed program starts and answers
+        run: |
+          "$PROGRAM" connect
+          echo "$HELLO" | "$PROGRAM" | grep -o '"serverInfo":{[^}]*}'
+      - name: Both kinds of Mac have their program
+        if: runner.os == 'macOS'
+        run: for a in arm64 x86_64; do arch -$a "$PROGRAM" --version; done
+      - name: The extension of Claude Desktop starts and answers
+        if: runner.os != 'Linux'
+        run: |
+          npx -y @anthropic-ai/mcpb@2.1.2 unpack files/horoshop-mcp.mcpb extension
+          echo "$HELLO" | extension/server/horoshop-mcp | grep -o '"serverInfo":{[^}]*}'
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { path: files, merge-multiple: true }
+      - name: Release with the notes from CHANGELOG.md
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --generate-notes || true
-          gh release upload "$GITHUB_REF_NAME" horoshop-mcp-${{ matrix.target }}.* --clobber
+          awk -v v="## ${GITHUB_REF_NAME#v}" 'index($0, "## ") == 1 { on = index($0, v) == 1; next } on' CHANGELOG.md > notes.md
+          test -s notes.md
+          gh release create "$GITHUB_REF_NAME" --title "horoshop-mcp ${GITHUB_REF_NAME#v}" --notes-file notes.md files/* packaging/install.sh packaging/install.ps1
