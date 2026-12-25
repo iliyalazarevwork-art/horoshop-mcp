@@ -293,19 +293,25 @@ impl Admin {
 
     /// Changes one record. A dry run gives the plan and sends nothing.
     pub async fn edit(&self, t: &Target, edit: &Edit, dry: bool) -> Result<Value> {
-        let mut form = self.form(t).await?;
+        let form = self.form(t).await?;
+        Ok(self.apply(t, form, edit, dry).await?.0)
+    }
+
+    /// The same for a form that the caller has read already. Gives the form as
+    /// the store has it after the call.
+    pub async fn apply(&self, t: &Target, mut form: Form, edit: &Edit, dry: bool) -> Result<(Value, Form)> {
         let plan = plan(&mut form, edit)?;
         if dry || plan.is_empty() {
             let mut out = plan.preview(edit);
             out["dryRun"] = json!(dry);
-            return Ok(out);
+            return Ok((out, form));
         }
         if !plan.lost.is_empty() && !edit.allow_placeholder_loss {
             return Err(needs_confirm(lost_text(&plan.lost)));
         }
         self.submit(&form, &edit.files).await?;
         let after = self.form(t).await?;
-        report(&plan, edit, &after)
+        Ok((report(&plan, edit, &after)?, after))
     }
 }
 
