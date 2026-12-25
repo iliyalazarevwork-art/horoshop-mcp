@@ -109,7 +109,8 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 fn take_slot(dir: &Path) -> Option<Slot> {
     fs::create_dir_all(dir).ok()?;
     (0..MAX_SLOTS).find_map(|n| {
-        let lock = File::options().create(true).append(true).open(dir.join(format!("session-{n}.lock"))).ok()?;
+        // Windows refuses to lock a file that is open only for append.
+        let lock = File::options().create(true).read(true).append(true).open(dir.join(format!("session-{n}.lock"))).ok()?;
         lock.try_lock().ok()?;
         Some(Slot { file: dir.join(format!("session-{n}.json")), _lock: lock })
     })
