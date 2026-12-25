@@ -3,6 +3,7 @@
 use super::orders::will_send;
 use super::shop::import_report;
 use super::{Ctx, Op};
+use crate::access::Section;
 use crate::error::{Kind, Result, bad_args, not_found};
 use crate::op;
 use crate::output::short;
@@ -76,7 +77,7 @@ pub const OPS: &[Op] = &[
         "фото ftp зображення изображения прив'язати", [opt("removePrevImages", T::Bool, "true deletes the old photos of these products, forever"), DRY], process_images),
     op!(Read "horoshop_icons_export", "Stickers", "The stickers of products: id and title.", "стікери стикеры наліпки мітки иконки", [], "icons/export"),
     op!(Read "horoshop_pages_export", "Categories and pages", "The tree of categories and pages: id, parent, title.", "категорії категории розділи разделы дерево сторінки страницы",
-        [opt("parent", T::Int, "Only the children of this page id")], "pages/export"),
+        [opt("parent", T::Int, "Only the children of this page id")], "pages/export").reach(|_| Ok(&[Section::Content])),
     op!(Write "horoshop_product_set_import", "Create or change product sets", "Creates sets «bought together» or changes the ones with the same `article`.",
         "комплекти комплекты набори наборы разом дешевше", [req("items", T::List(&T::Obj(SET)), "The sets"), DRY], sets_import),
     op!(Destructive "horoshop_product_set_remove", "Delete product sets", "Deletes sets by their articles. Never touches products.",

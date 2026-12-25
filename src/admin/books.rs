@@ -6,6 +6,7 @@ use super::session::{Admin, CHECKCODE};
 use crate::error::{Error, Kind, Result, not_found, rejected, unexpected};
 use crate::html;
 use crate::net::Req;
+use crate::net::body::query_encode;
 use serde_json::Value;
 
 /// The list of dictionaries in the panel.
@@ -74,7 +75,7 @@ impl Admin {
     }
 
     pub async fn book_values(&self, book: &str) -> Result<Vec<BookValue>> {
-        let path = format!("/adminLegacy/forms/books.php?book={book}&perpage=all&checkcode={CHECKCODE}");
+        let path = format!("/adminLegacy/forms/books.php?book={}&perpage=all&checkcode={CHECKCODE}", query_encode(book));
         match self.page(path).await {
             Ok(p) => Ok(parse_values(&p)),
             Err(e) if e.kind == Kind::NotFound => Err(not_found(format!("There is no dictionary {book}")).hint("horoshop_admin_dictionaries shows the ids")),
@@ -119,7 +120,7 @@ impl Admin {
     }
 
     pub async fn book_value_delete(&self, book: &str, value: &str) -> Result<()> {
-        saved(self.send(Req::get(format!("{SAVER}?id={value}&delvalue={book}")).follow(false)).await?.status)
+        saved(self.send(Req::get(format!("{SAVER}?id={}&delvalue={}", query_encode(value), query_encode(book))).follow(false)).await?.status)
     }
 
     pub async fn book_delete(&self, book: &str) -> Result<()> {

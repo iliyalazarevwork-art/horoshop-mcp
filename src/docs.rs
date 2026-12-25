@@ -1,7 +1,8 @@
 //! The reference of the operations as Markdown. A test keeps the file equal to the code.
 
+use crate::access::{Section, of_group};
 use crate::ops::{self, Access, Op};
-use crate::schema::{DRY, Param};
+use crate::schema::{Args, DRY, Param};
 use std::fmt::Write;
 
 const GROUPS: &[(&str, &str)] = &[
@@ -35,19 +36,30 @@ pub fn operations() -> String {
         "# Operations\n\n\
          The program makes this file: `horoshop-mcp ops --markdown > docs/operations.md`.\n\n\
          A write shows the plan first. `dryRun: false` does it. Every operation also accepts `store` (the name of the store), \
-         `pick` (return only these fields) and `allowLarge` (no limit of the size).\n\n",
+         `pick` (return only these fields) and `allowLarge` (no limit of the size).\n\n\
+         Each group has its section of the access: `horoshop-mcp access` shows and changes it. What works with any record \
+         (a list, a call of the API, a picture, a webhook) needs the section of that record.\n\n",
     );
     for (group, title) in GROUPS {
         let n = ops::all().filter(|o| o.group == *group).count();
         let _ = writeln!(s, "- [{title}](#{}): {n}", anchor(title));
     }
     for (group, title) in GROUPS {
-        let _ = write!(s, "\n## {title}\n\nGroup `{group}`.\n");
+        let _ = write!(s, "\n## {title}\n\nGroup `{group}`.{}\n", access_of(of_group(group)));
         for op in ops::all().filter(|o| o.group == *group) {
             one(&mut s, op);
         }
     }
     s
+}
+
+/// Nothing for a call without data of the store and for one that works with any record.
+fn access_of(sections: &[Section]) -> String {
+    if sections.is_empty() || sections.len() == Section::ALL.len() {
+        return String::new();
+    }
+    let names: Vec<String> = sections.iter().map(|s| format!("`{}`", s.name())).collect();
+    format!(" Access: {}.", names.join(", "))
 }
 
 fn anchor(title: &str) -> String {
@@ -58,9 +70,10 @@ fn one(s: &mut String, op: &Op) {
     let access = match op.access {
         Access::Read => "Reads",
         Access::Write => "Writes",
-        Access::Destructive => "Deletes or changes many records",
+        Access::Destructive => "Can delete or change many records",
     };
-    let _ = write!(s, "\n### {}\n\n*{access}.* {}\n", op.name, op.about);
+    let own = op.sections(&Args::default()).ok().filter(|s| *s != of_group(op.group)).map(access_of).unwrap_or_default();
+    let _ = write!(s, "\n### {}\n\n*{access}.* {}{own}\n", op.name, op.about);
     let params: Vec<&Param> = op.params.iter().filter(|p| p.name != DRY.name).collect();
     if !params.is_empty() {
         s.push('\n');

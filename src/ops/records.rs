@@ -1,6 +1,7 @@
 //! Any record of the admin panel: list, read, change, create, delete.
 
-use super::{Ctx, Op};
+use super::{Ctx, Op, no_section};
+use crate::access::Section;
 use crate::admin::grid::{self, Column};
 use crate::admin::kinds::{self, Delete, Editor, Kind};
 use crate::admin::list::{Filter, Listing, Query, Test};
@@ -19,9 +20,9 @@ const ENTITY: &str = "Name or number from horoshop_admin_entities, e.g. coupons,
 
 pub const OPS: &[Op] = &[
     op!(Read "horoshop_admin_login_check", "Check the admin login", "Checks that the admin panel accepts the login of this store.", "вхід вход адмінка админка",
-        [], login_check),
+        [], login_check).reach(no_section),
     op!(Read "horoshop_admin_entities", "Kinds of records", "Every kind of record in the admin panel, with its name for `entity`.",
-        "сутності сущности розділи адмінки разделы список", [], entities),
+        "сутності сущности розділи адмінки разделы список", [], entities).reach(no_section),
     op!(Read "horoshop_admin_list", "List records",
         "A list of the admin panel: search, filters by column, any page. The store does the filtering, so a search in thousands of rows is fast.",
         "список пошук поиск знайти найти товар купон бренд відгук отзыв",
@@ -32,14 +33,14 @@ pub const OPS: &[Op] = &[
             opt("parent", T::Id, "Only the records under this page"), opt("offset", T::Int, ""), opt("limit", T::Int, "Default 50"),
             opt("page", T::Int, "Page number from 1, instead of offset"), opt("perPage", T::Int, "Rows on a page"), opt("maxRows", T::Int, "The same as limit"),
             opt("langStatus", T::Bool, "Also say which languages have a text. Up to 30 rows"),
-        ], list),
+        ], list).reach(section_of),
     op!(Read "horoshop_admin_record_get", "Read a record",
         "The fields of one record: exact field names for horoshop_admin_record_save. Empty fields are only counted. Ask for a part of a big form with `fields`.",
         "прочитати запис прочитать запись поля форма",
         [
             req("entity", T::Id, ENTITY), req("id", T::Id, "Record id, or addnew for an empty form"), opt("parent", T::Id, "Page id, for a new page or article"),
             opt("fields", T::List(&T::Str), "Only the fields whose name has one of these parts, e.g. seo_title"), opt("options", T::Bool, "Add every choice of the select fields"),
-        ], record_get),
+        ], record_get).reach(section_of),
     op!(Write "horoshop_admin_record_save", "Change or create a record",
         "Sets any fields of any record. Shows «from → to» first. After the save it reads the record again and says what the store did not keep.",
         "змінити запис изменить запись створити создать новий новый зберегти сохранить seo текст бренд купон",
@@ -49,13 +50,13 @@ pub const OPS: &[Op] = &[
             opt("append", T::Map, "Field name → text to add at the end"), opt("prepend", T::Map, "Field name → text to add at the start"),
             opt("parent", T::Id, "Page id, for a new page or article"), opt("allowNewFields", T::Bool, "Send names that the form does not have"),
             opt("allowPlaceholderLoss", T::Bool, "Allow a new text without the words {PRICE}, {title}"), opt("verbose", T::Bool, "Full long texts in the answer"), DRY,
-        ], record_save),
+        ], record_save).reach(section_of),
     op!(Destructive "horoshop_admin_record_delete", "Delete records", "Deletes records forever. Check the plan: it shows what goes away.",
         "видалити запис удалить запись товар бренд купон сторінку",
         [
             req("entity", T::Id, ENTITY), req("ids", T::List(&T::Id), "Record ids"), opt("parent", T::Id, "Page id, when the records are in a tree. Found by itself for pages and articles"),
             opt("withModifications", T::Bool, "Products: delete their variants too"), DRY,
-        ], record_delete),
+        ], record_delete).reach(section_of),
 ];
 
 async fn login_check(c: &Ctx, _: &Args) -> Result<Value> {
@@ -78,6 +79,14 @@ async fn entities(_: &Ctx, _: &Args) -> Result<Value> {
 
 fn kind_of(a: &Args) -> Result<&'static Kind> {
     kinds::find(a.need("entity")?)
+}
+
+/// One tool reads orders and brands, so the record says what it touches.
+fn section_of(a: &Args) -> Result<&'static [Section]> {
+    let kind = kind_of(a)?;
+    let ids = a.strs("ids");
+    let each = ids.iter().map(String::as_str).chain(a.str("id")).map(|id| kind.sections_of(id));
+    Ok(each.max_by_key(|s| s.len()).unwrap_or(kind.sections))
 }
 
 /// `10..20` is a range, a list is a choice, anything else is a part of a text.
@@ -287,6 +296,9 @@ async fn record_get(c: &Ctx, a: &Args) -> Result<Value> {
     if let (Some(o), Value::Object(f)) = (out.as_object_mut(), show_form(&form, &a.strs("fields"), a.flag("options"), &off)) {
         o.extend(f);
     }
+    if id == NEW && out["notVisible"].is_object() {
+        out["notVisible"]["why"] = json!("Nothing is chosen here yet, and the store can need it. options:true shows the choices, give one in `set`");
+    }
     if kind.handler == kinds::BLOG && id != NEW {
         out["note"] = json!("names[parent] shows the first rubric, not the rubric of this article. horoshop_admin_list shows the real one");
     }
@@ -299,6 +311,16 @@ fn val(v: &Value) -> Val {
         Value::Null => Val::One(String::new()),
         v => Val::One(text_of(v)),
     }
+}
+
+/// The rest of the form says which record the panel saves. With another number and another
+/// table there, a change of a brand would become a change of an order.
+const SERVICE: &[&str] = &["id", "handler", "handlertable", "extra_handler", "checkcode", "back"];
+
+/// `names[i18n][3][title]` is data, `handler` is not.
+fn is_data(field: &str) -> bool {
+    let word = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
+    field.split_once('[').is_some_and(|(form, _)| form.bytes().all(word) && !SERVICE.contains(&form))
 }
 
 fn edit_of(a: &Args, kind: &Kind) -> Result<Edit> {
@@ -314,6 +336,9 @@ fn edit_of(a: &Args, kind: &Kind) -> Result<Edit> {
     };
     if e.is_empty() {
         return Err(bad_args("Nothing to change: pass set, append or prepend"));
+    }
+    if let Some(n) = ["set", "append", "prepend"].iter().filter_map(|k| a.map(k)).flatten().map(|(n, _)| n).find(|n| !is_data(n)) {
+        return Err(bad_args(format!("«{n}» is not a field of data")).hint("Fields look like names[…] or extra[…]. horoshop_admin_record_get shows them"));
     }
     // A mask from horoshop_admin_record_get must never become the real key.
     if let Some((n, _)) = e.set.iter().find(|(_, v)| matches!(v, Val::One(s) if s.contains("••••"))) {
@@ -489,6 +514,18 @@ mod tests {
         let cols = [col("1", "Посилання", "input"), col("2", "Артикул", "input"), col("3", "Назва", "input"), col("4", "Ціна", "number")];
         assert_eq!(search_order(&cols, "футболка чорна"), ["3", "2", "1"]);
         assert_eq!(search_order(&cols, "CLO-76-0011"), ["2", "3", "1"]);
+    }
+
+    #[test]
+    fn a_change_cannot_move_to_another_record() {
+        let brands = kinds::find("brands").unwrap();
+        let save = |k: &str, field: &str| edit_of(&Args(json!({ k: { field: "443" }, "allowNewFields": true }).as_object().unwrap().clone()), brands);
+        for field in ["id", "handler", "handlertable", "extra_handler", "handler[x]", " handler[x]", "id[", "x\0[a]"] {
+            assert!(save("set", field).is_err() && save("append", field).is_err(), "«{field}»");
+        }
+        for field in ["names[i18n][3][title]", "extra[wfp]", "payment_type[icon]", "names[handler]"] {
+            assert!(save("set", field).is_ok(), "«{field}»");
+        }
     }
 
     #[test]

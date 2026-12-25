@@ -3,6 +3,7 @@
 //! The model never sees an address with a password. Credentials come from the
 //! environment of the process or from a file that only the user can read.
 
+use crate::access::{Level, Rights};
 use crate::error::{Error, Kind, Result};
 use serde_json::{Map, Value, json};
 use std::env;
@@ -18,6 +19,8 @@ pub struct StoreConf {
     pub password: String,
     /// A ready API token instead of a login. Then the admin panel is not available.
     pub token: Option<String>,
+    /// What the owner allows every AI in this store.
+    pub access: Rights,
     /// The login came from the settings of the AI program and not from the file with the stores.
     pub from_env: bool,
 }
@@ -53,7 +56,8 @@ pub struct Options {
     pub import_post_limit: usize,
     /// True: a write operation without `dryRun` changes the store at once.
     pub apply_by_default: bool,
-    pub read_only: bool,
+    /// What this program may do in any store. The access of a store can only make it smaller.
+    pub access: Rights,
     /// Which tools the client sees: `all`, `compact`, groups or names.
     pub tools: String,
 }
@@ -62,6 +66,7 @@ pub struct Options {
 #[derive(Debug, Default)]
 pub struct Overrides {
     pub tools: Option<String>,
+    pub access: Option<String>,
     pub read_only: bool,
     pub store: Option<String>,
     pub stores_file: Option<String>,
@@ -83,28 +88,39 @@ fn number(name: &str) -> Option<usize> {
     var(name)?.parse().ok()
 }
 
-fn flag(name: &str) -> bool {
-    var(name).is_some_and(|v| matches!(v.to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on"))
+fn flag(name: &str) -> Result<bool> {
+    match var(name).unwrap_or_default().to_ascii_lowercase().as_str() {
+        "1" | "true" | "yes" | "on" => Ok(true),
+        "" | "0" | "false" | "no" | "off" => Ok(false),
+        // A wrong word must not leave the store open in silence.
+        v => Err(Error::new(Kind::Config, format!("{name} is «{v}». Use 1 or 0"))),
+    }
 }
 
 impl Options {
-    pub fn load(o: &Overrides) -> Self {
-        Self {
+    pub fn load(o: &Overrides) -> Result<Self> {
+        // An AI program can leave the name of an empty field as it is: `${user_config.access}`.
+        let rule = o.access.clone().or_else(|| var("HOROSHOP_ACCESS").filter(|v| !v.starts_with("${")));
+        let mut access = rule.map_or(Ok(Rights::FULL), |r| Rights::parse(&r))?;
+        if o.read_only || flag("HOROSHOP_READ_ONLY")? {
+            access = access.and(Rights::same(Level::Read));
+        }
+        Ok(Self {
             timeout: Duration::from_millis(number("HOROSHOP_TIMEOUT_MS").unwrap_or(60_000) as u64),
             max_response: number("HOROSHOP_MAX_RESPONSE_BYTES").or_else(|| number("HOROSHOP_EXPORT_MAX_BYTES")).unwrap_or(40_000).max(1_000),
             parallel: number("HOROSHOP_PARALLEL").unwrap_or(8).clamp(1, 32),
             widget_retry: number("HOROSHOP_WIDGET_RETRY").unwrap_or(5).clamp(1, 20),
             import_post_limit: number("HOROSHOP_IMPORT_POST_LIMIT").unwrap_or(120_000).max(10_000),
             apply_by_default: var("HOROSHOP_WRITE_DEFAULT").is_some_and(|v| v.eq_ignore_ascii_case("apply")),
-            read_only: o.read_only || flag("HOROSHOP_READ_ONLY"),
+            access,
             tools: o.tools.clone().or_else(|| var("HOROSHOP_TOOLS")).unwrap_or_else(|| "all".into()),
-        }
+        })
     }
 }
 
 impl Config {
     pub fn load(o: &Overrides) -> Result<Config> {
-        let options = Options::load(o);
+        let options = Options::load(o)?;
         let default_store = o.store.clone().or_else(|| var("HOROSHOP_DEFAULT_STORE"));
         let file = |path: String| {
             let text = fs::read_to_string(&path).map_err(|e| Error::new(Kind::Config, format!("Cannot read the file with the stores {path}: {e}")))?;
@@ -123,6 +139,8 @@ impl Config {
                 login: var("HOROSHOP_LOGIN").unwrap_or_default(),
                 password: var("HOROSHOP_PASSWORD").unwrap_or_default(),
                 token: var("HOROSHOP_TOKEN"),
+                // Its only limit is the one of the program: both come from the same settings.
+                access: Rights::FULL,
                 from_env: true,
             };
             (vec![one], "HOROSHOP_BASE_URL".to_string())
@@ -162,6 +180,12 @@ pub fn parse_stores(text: &str, source: &str) -> Result<Vec<StoreConf>> {
             login: get(&["login", "username"]).unwrap_or_default(),
             password: v.get("password").and_then(Value::as_str).unwrap_or_default().to_string(),
             token: get(&["token"]),
+            access: match v.get("access") {
+                None => Rights::FULL,
+                Some(a) => {
+                    Rights::parse(a.as_str().unwrap_or_default()).map_err(|e| Error { message: format!("{source}: store «{name}»: {}", e.message), ..e })?
+                }
+            },
             from_env: false,
         });
     }
@@ -203,25 +227,46 @@ pub fn stores_file() -> PathBuf {
     config_dir().join("stores.json")
 }
 
-/// Adds or replaces one store in the file of the user.
-pub fn save_store(s: &StoreConf) -> Result<PathBuf> {
-    let path = stores_file();
-    let mut root: Map<String, Value> = match fs::read_to_string(&path) {
+/// Changes the stores in a file and leaves the rest of it as it was.
+fn edit_stores(path: &Path, change: impl FnOnce(&mut Map<String, Value>)) -> Result<()> {
+    let mut root: Map<String, Value> = match fs::read_to_string(path) {
         Ok(t) => serde_json::from_str(&t)
             .map_err(|e| Error::new(Kind::Config, format!("{}: {e}. Repair the file by hand, this command does not overwrite it", path.display())))?,
         Err(_) => Map::new(),
     };
-    let mut one = json!({ "baseUrl": s.base, "login": s.login, "password": s.password });
+    match root.get_mut("stores").and_then(Value::as_object_mut) {
+        Some(inner) => change(inner),
+        None => change(&mut root),
+    }
+    let text = serde_json::to_string_pretty(&Value::Object(root)).unwrap_or_default();
+    write_private(path, text.as_bytes()).map_err(|e| Error::new(Kind::Config, format!("Cannot write {}: {e}", path.display())))
+}
+
+/// Adds or replaces one store in the file of the user.
+pub fn save_store(s: &StoreConf) -> Result<()> {
+    let mut one = json!({ "baseUrl": s.base, "login": s.login, "password": s.password, "access": s.access.to_string() });
     if let Some(t) = &s.token {
         one["token"] = json!(t);
     }
-    match root.get_mut("stores").and_then(Value::as_object_mut) {
-        Some(inner) => inner.insert(s.name.clone(), one),
-        None => root.insert(s.name.clone(), one),
-    };
-    let text = serde_json::to_string_pretty(&Value::Object(root)).unwrap_or_default();
-    write_private(&path, text.as_bytes()).map_err(|e| Error::new(Kind::Config, format!("Cannot write {}: {e}", path.display())))?;
-    Ok(path)
+    edit_stores(&stores_file(), |stores| {
+        stores.insert(s.name.clone(), one);
+    })
+}
+
+/// Writes the access of one store into the file that has the store.
+pub fn save_access(path: &Path, store: &str, access: Rights) -> Result<()> {
+    edit_stores(path, |stores| {
+        if let Some(one) = stores.get_mut(store).and_then(Value::as_object_mut) {
+            one.insert("access".into(), json!(access.to_string()));
+        }
+    })
+}
+
+/// A store that the file of the user already has.
+pub fn saved_store(name: &str) -> Option<StoreConf> {
+    let path = stores_file();
+    let all = parse_stores(&fs::read_to_string(&path).ok()?, &path.display().to_string()).ok()?;
+    all.into_iter().find(|s| s.name == name)
 }
 
 /// True when the rights of the file let other users of the computer read it.
@@ -281,5 +326,37 @@ mod tests {
         assert_eq!(s[1].token.as_deref(), Some("t"));
         assert!(!format!("{:?}", s[0]).contains(" p "));
         assert!(parse_stores("[]", "x").is_err());
+    }
+
+    #[test]
+    fn the_access_of_a_store_is_a_rule_or_an_error_with_the_name_of_the_store() {
+        let one = |access: &str| parse_stores(&format!(r#"{{"shop":{{"baseUrl":"a.ua"{access}}}}}"#), "x").map(|s| s[0].access.to_string());
+        assert_eq!(one(r#","access":"read,content:write""#).unwrap(), "read,content:write");
+        assert_eq!(one("").unwrap(), "write", "a file without a rule works as before");
+        for wrong in [r#","access":"readonly""#, r#","access":"""#, r#","access":true"#, r#","access":null"#, r#","access":{"orders":"off"}"#] {
+            assert!(one(wrong).unwrap_err().message.contains("«shop»"), "{wrong}");
+        }
+    }
+
+    #[test]
+    fn a_new_access_changes_nothing_else_in_the_file() {
+        let dir = env::temp_dir().join(format!("horoshop-mcp-access-{}", std::process::id()));
+        for text in [
+            r#"{"a":{"domain":"a.ua","password":"p","note":"my"},"b":{"baseUrl":"b.ua"}}"#,
+            r#"{"stores":{"a":{"domain":"a.ua","password":"p","note":"my"}},"x":1}"#,
+        ] {
+            let path = dir.join("stores.json");
+            write_private(&path, text.as_bytes()).unwrap();
+            save_access(&path, "a", Rights::parse("read").unwrap()).unwrap();
+            let now = fs::read_to_string(&path).unwrap();
+            assert_eq!(parse_stores(&now, "x").unwrap()[0].access.to_string(), "read");
+            let (mut was, mut now): (Value, Value) = (serde_json::from_str(text).unwrap(), serde_json::from_str(&now).unwrap());
+            for v in [&mut was, &mut now] {
+                let stores = if v.get("stores").is_some() { &mut v["stores"] } else { v };
+                stores["a"].as_object_mut().unwrap().remove("access");
+            }
+            assert_eq!(was, now);
+        }
+        fs::remove_dir_all(&dir).unwrap();
     }
 }

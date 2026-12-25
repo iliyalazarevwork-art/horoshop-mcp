@@ -8,7 +8,8 @@ src/admin/            the admin panel       forms, lists, pages, languages, temp
 src/api.rs            the public API        token, limits, errors
 src/html.rs           a fast HTML scanner   tags, text, attributes
 src/schema.rs         parameter types       checks the arguments before your function runs
-src/hub.rs            the only door         store, dryRun default, read-only, pick
+src/hub.rs            the only door         store, access, dryRun default, pick
+src/access.rs         what the AI may do    levels, sections of a store, the rule as text
 ```
 
 ## The pattern
@@ -84,7 +85,8 @@ Parameter types: `T::Str, Int, Num, Bool, Id, Any, Map, Enum(&["a"]), IntEnum(&[
 6. **Code**: English, small functions, guard clauses first, no `unwrap()` outside tests, no `unsafe`, no new dependencies, no copy of a helper. Comments say why, not what. `cargo fmt` sets the form.
 7. **Do not copy text or code of another server.** Read it for facts about the panel: addresses, field names, traps. Write your own.
 8. Pure parts (parsers, plans, checks) have unit tests on small samples in the same file. A test checks what a person gets.
-9. Ids, prices, statuses: check what the panel really gives, on a test store. Notes of other people can be wrong or old.
+9. **The access has no way around it.** The group of an operation gives its section (`access::of_group`). When the arguments decide what it touches, add `.reach(function)` after `op!(…)`: `records.rs` takes the section of the record. A value of the model goes into an address only through `query_encode`.
+10. Ids, prices, statuses: check what the panel really gives, on a test store. Notes of other people can be wrong or old.
 
 ## Check
 

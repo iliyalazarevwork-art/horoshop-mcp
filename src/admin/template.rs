@@ -5,6 +5,7 @@ use super::session::{Admin, CHECKCODE};
 use crate::error::Result;
 use crate::html;
 use crate::memo::TEN_MINUTES;
+use crate::net::body::query_encode;
 use serde_json::{Value, json};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -70,7 +71,7 @@ pub fn to_json(groups: &[Group]) -> Value {
 
 impl Admin {
     pub async fn template(&self, id: &str) -> Result<Vec<Group>> {
-        Ok(parse(&self.page(format!("/adminLegacy/forms/handlers.php?edit={id}&checkcode={CHECKCODE}")).await?))
+        Ok(parse(&self.page(format!("/adminLegacy/forms/handlers.php?edit={}&checkcode={CHECKCODE}", query_encode(id))).await?))
     }
 
     /// The template of a category: its id and its title. Kept for ten minutes.

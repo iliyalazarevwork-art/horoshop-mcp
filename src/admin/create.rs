@@ -42,8 +42,10 @@ impl Admin {
         // and the second read below proves it.
         fresh.sort_by_key(|id| std::cmp::Reverse(id.parse::<u64>().unwrap_or(0)));
         let Some(id) = fresh.first() else {
+            let open = form.unchosen();
+            let more = if open.is_empty() { String::new() } else { format!(". Nothing is chosen in {}", open.join("; ")) };
             return Err(Error::new(ErrorKind::NotSaved, format!("The panel accepted the form, but «{}» has no new record", kind.title))
-                .hint("A required field is empty or a value is not unique"));
+                .hint(format!("A required field is empty or a value is not unique{more}")));
         };
         let saved = self.form(&Target { id: id.clone(), ..t }).await?;
         let mut out = report(&plan, edit, &saved).map_err(|mut e| {

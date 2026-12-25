@@ -1,6 +1,7 @@
 //! Operations about operations: search, call, batch.
 
 use super::{Access, Ctx, Op, search};
+use crate::access::Level;
 use crate::error::{Error, Kind, Result, bad_args};
 use crate::hub::META;
 use crate::op;
@@ -30,14 +31,14 @@ pub const OPS: &[Op] = &[
             opt("query", T::Str, "What to do, in a few words. Empty: the list of groups"),
             opt("group", T::Str, "Only this group"), opt("limit", T::Int, "Default 8"),
         ], find),
-    op!(Write "horoshop_call", "Run an operation",
+    op!(Destructive "horoshop_call", "Run an operation",
         "Runs one operation. A write shows the plan first: repeat the call with dryRun:false to do it.",
         "виконати выполнить запустити запустить",
         [
             req("op", T::Str, "Name from horoshop_find"), opt("args", T::Map, "Arguments of the operation"),
             opt("pick", T::List(&T::Str), "Return only these fields, e.g. [\"orders.order_id\"]"), opt("store", T::Str, "Store, when there are several"),
         ], call),
-    op!(Write "horoshop_batch", "Run several operations",
+    op!(Destructive "horoshop_batch", "Run several operations",
         "Runs several operations in one request. Reads run at the same time, writes run in order. \
          After an error the next writes do not run.",
         "пакет декілька несколько разом одразу паралельно",
@@ -50,7 +51,7 @@ pub const OPS: &[Op] = &[
 
 async fn find(c: &Ctx, a: &Args) -> Result<Value> {
     let set = c.hub.tool_set();
-    let allowed = |o: &Op| o.group != META && set.allows(o);
+    let allowed = |o: &Op| o.group != META && set.allows(o) && c.hub.best(o) > Level::Off;
     let query = a.str("query").unwrap_or("").trim();
     let group = a.str("group").map(str::trim).filter(|g| !g.is_empty());
     if query.is_empty() && group.is_none() {
@@ -70,7 +71,7 @@ async fn find(c: &Ctx, a: &Args) -> Result<Value> {
         .map(|o| {
             let notes: Map<String, Value> =
                 o.params.iter().filter(|p| !p.about.is_empty() && p.name != "dryRun").map(|p| (p.name.to_string(), json!(p.about))).collect();
-            let mut v = json!({ "op": o.signature(), "about": o.about, "access": access(o.access) });
+            let mut v = json!({ "op": o.signature(), "about": o.about, "access": access(o, c.hub.best(o)) });
             if !notes.is_empty() {
                 v["params"] = Value::Object(notes);
             }
@@ -80,9 +81,16 @@ async fn find(c: &Ctx, a: &Args) -> Result<Value> {
     Ok(json!({ "operations": ops }))
 }
 
-fn access(a: Access) -> &'static str {
-    match a {
+fn access(o: &Op, best: Level) -> &'static str {
+    match o.access {
         Access::Read => "read",
+        _ if best < Level::Write => {
+            if o.has_dry_run() {
+                "only the plan"
+            } else {
+                "refused"
+            }
+        }
         Access::Write => "write",
         Access::Destructive => "destructive",
     }

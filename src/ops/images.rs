@@ -1,6 +1,7 @@
 //! Pictures and files for the panel: read them, check them, upload them.
 
 use super::{Ctx, Op};
+use crate::access::Section;
 use crate::admin::edit::Target;
 use crate::admin::edit::plan;
 use crate::admin::kinds;
@@ -71,7 +72,18 @@ pub const OPS: &[Op] = &[op!(Write "horoshop_admin_upload_image", "Upload a pict
         opt("remove", T::Bool, "Delete instead of upload"),
         DRY,
     ],
-    upload)];
+    upload)
+.reach(section_of)];
+
+/// The picture of a brand is a product matter, the logo is a setting of the store.
+fn section_of(a: &Args) -> Result<&'static [Section]> {
+    let entity = match (a.str("field"), a.str("target")) {
+        (Some(_), _) => a.need("entity")?,
+        (None, Some(target)) => destination(target).0,
+        (None, None) => return Ok(&[Section::Content]),
+    };
+    if entity.is_empty() { Ok(&[Section::Settings]) } else { kinds::find(entity).map(|k| a.str("id").map_or(k.sections, |id| k.sections_of(id))) }
+}
 
 /// The type and the extension by the first bytes.
 pub fn sniff(b: &[u8]) -> Option<(&'static str, &'static str)> {

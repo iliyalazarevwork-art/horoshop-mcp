@@ -2,6 +2,7 @@
 
 use super::orders::will_send;
 use super::{Ctx, Op};
+use crate::access::Section::{self, Customers, Orders, Settings};
 use crate::error::{Result, bad_args};
 use crate::op;
 use crate::schema::{Args, DRY, T, opt, req};
@@ -50,9 +51,9 @@ pub mod hooks {
             [
                 req("event", T::Enum(&["order_created", "order_paid", "order_update", "user_signup", "user_update", "request_call_me", "comments_created"]), "What the store tells about"),
                 req("target_url", T::Str, "Your https address"), DRY,
-            ], subscribe),
+            ], subscribe).reach(event_sections),
         op!(Write "horoshop_hooks_unsubscribe", "Remove a webhook", "Removes one webhook. The list of webhooks: horoshop_admin_list with entity webhook_subscribers.",
-            "вебхук відписатися отписаться", [req("id", T::Int, "Id of the subscription"), req("target_url", T::Str, "Its address"), DRY], unsubscribe),
+            "вебхук відписатися отписаться", [req("id", T::Int, "Id of the subscription"), req("target_url", T::Str, "Its address"), DRY], unsubscribe).reach(every_event),
     ];
 }
 
@@ -134,6 +135,20 @@ fn https(url: &str) -> Result<()> {
     if url.starts_with("https://") || url.starts_with("http://") { Ok(()) } else { Err(bad_args("target_url is a full address: https://…")) }
 }
 
+/// A webhook sends the data of its event out of the store, so it needs that section too.
+fn event_sections(a: &Args) -> Result<&'static [Section]> {
+    Ok(match a.str("event") {
+        None => &[Settings],
+        Some(e) if e.starts_with("order_") => &[Settings, Orders],
+        Some(_) => &[Settings, Customers],
+    })
+}
+
+/// The id of a webhook does not say its event.
+fn every_event(_: &Args) -> Result<&'static [Section]> {
+    Ok(&[Settings, Orders, Customers])
+}
+
 async fn subscribe(c: &Ctx, a: &Args) -> Result<Value> {
     https(a.need("target_url")?)?;
     let p = json!({ "event": a.need("event")?, "target_url": a.need("target_url")? });
@@ -154,6 +169,13 @@ async fn unsubscribe(c: &Ctx, a: &Args) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_webhook_needs_the_section_of_its_event() {
+        let of = |event: &str| event_sections(&Args(json!({ "event": event }).as_object().unwrap().clone())).unwrap();
+        assert_eq!((of("order_paid"), of("user_signup")), (&[Settings, Orders][..], &[Settings, Customers][..]));
+        assert_eq!(every_event(&Args::default()).unwrap(), [Settings, Orders, Customers]);
+    }
 
     #[test]
     fn an_import_log_shows_only_the_problems() {

@@ -30,6 +30,9 @@ Cursor, Windsurf and most other programs: put this into the JSON file with their
 With \"--tools compact\" the model sees 3 tools that reach every operation, not the whole list.
 Claude does not need it: it loads the tools on demand.
 
+What the AI may do in each store: {line} access
+One program can have less: add \"--access read\" to its line, in JSON \"--access\", \"read\".
+
 Where the file of each program is: {GUIDE}
 "
     )

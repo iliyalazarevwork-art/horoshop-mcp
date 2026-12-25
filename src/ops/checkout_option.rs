@@ -11,7 +11,7 @@ const GROUP: &str = "checkout";
 const TITLES: &[Param] = &[opt("ua", T::Str, ""), opt("ru", T::Str, ""), opt("en", T::Str, ""), opt("pl", T::Str, ""), opt("ro", T::Str, "")];
 
 pub const OPS: &[Op] = &[op!(Write "horoshop_admin_checkout_option_set", "Turn a payment or a delivery on or off",
-    "Shows or hides one way to pay or to deliver at the checkout, and changes its name. The ids: horoshop_payment_export and horoshop_delivery_export.",
+    "Shows or hides one way to pay or to deliver at the checkout, and changes its name. The ids: horoshop_payment_export and horoshop_delivery_export. A new one: horoshop_admin_record_save with the entity payment_methods or delivery_methods and the id addnew.",
     "спосіб оплати способ оплаты доставка доставки увімкнути включить вимкнути отключить нова пошта самовивіз готівка",
     [
         req("kind", T::Enum(&["payment", "delivery"]), "What the id is"), req("id", T::Id, "From the export of the same kind"), opt("enabled", T::Bool, "Buyers see it"),

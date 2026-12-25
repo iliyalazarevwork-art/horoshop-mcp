@@ -26,6 +26,8 @@ pub enum Kind {
     Network,
     /// The admin panel answered with a page that this server does not understand.
     UnexpectedPage,
+    /// A person did not give this server the right to do it.
+    Denied,
     /// The change is risky. A person must confirm it.
     NeedsConfirm,
     /// The store said «saved», the second read shows another value.
@@ -47,6 +49,7 @@ impl Kind {
             Kind::Rejected => "rejected",
             Kind::Network => "network",
             Kind::UnexpectedPage => "unexpected_page",
+            Kind::Denied => "denied",
             Kind::NeedsConfirm => "needs_confirm",
             Kind::NotSaved => "not_saved",
             Kind::Config => "config",

@@ -3,6 +3,7 @@
 //! One list feeds everything: the tools of the MCP server, the search, the batch,
 //! the command line and the documentation.
 
+use crate::access::{self, Section};
 use crate::admin::Admin;
 use crate::error::Result;
 use crate::hub::Hub;
@@ -52,6 +53,8 @@ pub enum Access {
 }
 
 pub type Run = for<'a> fn(&'a Ctx, &'a Args) -> BoxFuture<'a, Result<Value>>;
+/// The sections of the store that one call touches.
+pub type Reach = fn(&Args) -> Result<&'static [Section]>;
 
 pub struct Op {
     pub name: &'static str,
@@ -64,6 +67,13 @@ pub struct Op {
     /// Words of people for the search, in Ukrainian and Russian.
     pub words: &'static str,
     pub run: Run,
+    /// For an operation whose arguments decide what it touches, and not its group.
+    pub reach: Option<Reach>,
+}
+
+/// For an operation that touches no data of the store.
+pub fn no_section(_: &Args) -> Result<&'static [Section]> {
+    Ok(&[])
 }
 
 /// What an operation can use.
@@ -119,6 +129,7 @@ macro_rules! op {
             params: &[$($param),*],
             words: $words,
             run: |c, a| Box::pin($crate::ops::forward(c, a, $func)),
+            reach: None,
         }
     };
     ($access:ident $name:literal, $title:literal, $about:expr, $words:literal, [$($param:expr),* $(,)?], $run:path) => {
@@ -131,6 +142,7 @@ macro_rules! op {
             params: &[$($param),*],
             words: $words,
             run: |c, a| Box::pin($run(c, a)),
+            reach: None,
         }
     };
 }
@@ -184,6 +196,16 @@ pub fn find(name: &str) -> Option<&'static Op> {
 }
 
 impl Op {
+    pub const fn reach(mut self, reach: Reach) -> Op {
+        self.reach = Some(reach);
+        self
+    }
+
+    /// The sections that a call with these arguments touches.
+    pub fn sections(&self, a: &Args) -> Result<&'static [Section]> {
+        self.reach.map_or_else(|| Ok(access::of_group(self.group)), |f| f(a))
+    }
+
     pub fn param(&self, name: &str) -> Option<&Param> {
         self.params.iter().find(|p| p.name == name)
     }

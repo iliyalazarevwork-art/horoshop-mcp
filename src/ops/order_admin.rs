@@ -3,8 +3,10 @@
 use super::orders::CANCELLED;
 use super::{Ctx, Op};
 use crate::admin::edit::{self, Edit};
+use crate::admin::form::Choice;
 use crate::admin::kinds;
 use crate::admin::orders::{self, Cancelled, Card, HANDLER, Order};
+use crate::admin::{Form, Val};
 use crate::error::{Result, bad_args, needs_confirm, not_found};
 use crate::op;
 use crate::schema::{Args, DRY, Param, T, lang_index, opt, req};
@@ -36,13 +38,14 @@ pub const OPS: &[Op] = &[
         "Recipient, delivery, payment, comments of the buyer and the manager, lines, totals and status. A cancelled order cannot be opened.",
         "деталі замовлення детали заказа отримувач получатель коментар комментарий склад замовлення", [ORDER_ID, ADMIN_ID, PROBES, ROWS], get),
     op!(Write "horoshop_admin_order_update", "Change the card of an order",
-        "Changes the recipient, the delivery address, the comment of the manager and the paid mark. Lines cannot be changed. No digits in the name.",
-        "змінити замовлення изменить заказ отримувач получатель телефон адреса адрес оплачено коментар",
+        "Changes the recipient, the delivery address, the payment method, the paid mark and the comment of the manager. Lines cannot be changed. No digits in the name.",
+        "змінити замовлення изменить заказ отримувач получатель телефон адреса адрес спосіб оплати способ оплаты оплачено коментар",
         [
             req("adminId", T::Id, "Record id of the panel, from horoshop_admin_order_resolve"), opt("name", T::Str, "Recipient"), opt("phone", T::Str, ""), 
             opt("email", T::Str, ""),
             opt("city", T::Str, ""), opt("cityId", T::Id, "City id of the platform"), opt("address", T::Str, "Only for a delivery with an address field"),
-            opt("managerComment", T::Str, ""), opt("payed", T::Bool, "The payment mark"), DRY,
+            opt("managerComment", T::Str, ""), opt("paymentType", T::Id, "Payment method: its id or name from horoshop_payment_export"),
+            opt("payed", T::Bool, "The payment mark"), DRY,
         ], update),
     op!(Destructive "horoshop_admin_order_status_change", "Change the status of an order in the panel",
         "The only way to cancel and return the goods to stock. Status 4 is final: it needs returnStock and confirm:true.",
@@ -197,6 +200,8 @@ async fn get(c: &Ctx, a: &Args) -> Result<Value> {
     }
 }
 
+const PAYMENT: &str = "AdminPayment[payment_type]";
+
 /// The parameters of an update and the fields of the card.
 const CARD_FIELDS: &[(&str, &str)] = &[
     ("name", "Recipient[delivery_name]"),
@@ -206,6 +211,7 @@ const CARD_FIELDS: &[(&str, &str)] = &[
     ("cityId", "Recipient[delivery_city_id]"),
     ("address", "Delivery[delivery_method][delivery_address]"),
     ("managerComment", "Recipient[admin_comment]"),
+    ("paymentType", PAYMENT),
     ("payed", "AdminPayment[payed]"),
 ];
 
@@ -226,7 +232,7 @@ fn card_edit(a: &Args) -> Result<Edit> {
         }
     }
     if e.is_empty() {
-        return Err(bad_args("Nothing to change: give name, phone, email, city, cityId, address, managerComment or payed"));
+        return Err(bad_args("Nothing to change: give name, phone, email, city, cityId, address, managerComment, paymentType or payed"));
     }
     Ok(e)
 }
@@ -242,15 +248,32 @@ fn check_card(a: &Args) -> Result<()> {
     Ok(())
 }
 
+/// A payment method that this order can have, by its id or its name. The panel takes an
+/// unknown id in silence, so look for it in the choices of the card.
+fn payment_method(form: &Form, wanted: &str) -> Result<Choice> {
+    let methods = form.select_of(PAYMENT).map_or(&[][..], |s| &s.options);
+    let is_it = |m: &&Choice| m.value == wanted.trim() || m.label.to_lowercase() == wanted.trim().to_lowercase();
+    methods.iter().find(is_it).cloned().ok_or_else(|| {
+        let all: Vec<String> = methods.iter().map(|m| format!("{} «{}»", m.value, m.label)).collect();
+        bad_args(format!("This order cannot have the payment method «{wanted}»"))
+            .hint(format!("It can have {}. A method that is off is not here: horoshop_admin_checkout_option_set turns it on", all.join(", ")))
+    })
+}
+
 async fn update(c: &Ctx, a: &Args) -> Result<Value> {
     check_card(a)?;
-    let e = card_edit(a)?;
+    let mut e = card_edit(a)?;
     let id = orders::record_id(a.need("adminId")?)?;
     let order = open(Found { id, number: None, card: c.admin().order_card(id).await? })?;
     let mut form = order.form()?;
     if a.has("address") && !form.knows(CARD_FIELDS[5].1) {
         let fields: Vec<&str> = form.names().into_iter().filter_map(delivery_key).collect();
         return Err(bad_args("The delivery type of this order has no address field").hint(format!("Delivery fields of the order: {}", fields.join(", "))));
+    }
+    let payment = a.str("paymentType").map(|p| payment_method(&form, p)).transpose()?;
+    let payment = payment.map(|new| (json!({ "from": form.label(PAYMENT), "to": new.label }), new.value));
+    if let Some((_, id)) = &payment {
+        e.set.iter_mut().filter(|(field, _)| field == PAYMENT).for_each(|(_, v)| *v = Val::One(id.clone()));
     }
     let plan = edit::plan(&mut form, &e)?;
     let mut out = if a.dry() || plan.is_empty() {
@@ -274,8 +297,15 @@ async fn update(c: &Ctx, a: &Args) -> Result<Value> {
         if let Some(w) = warning {
             out["panelWarning"] = json!(w);
         }
+        if payment.is_some() {
+            // Another method can have another fee.
+            out["totals"] = after.totals();
+        }
         out
     };
+    if let Some((names, _)) = payment {
+        out["payment"] = names;
+    }
     out["dryRun"] = json!(a.dry());
     out["adminId"] = json!(id.to_string());
     out["orderId"] = json!(order.number);
@@ -707,6 +737,19 @@ mod tests {
         assert!(card_edit(&args(json!({"adminId":"1"}))).is_err());
         assert_eq!(delivery_key("Delivery[delivery_method][@instance.parameters.recipient.name]"), Some("recipient.name"));
         assert_eq!(delivery_key("Delivery[delivery_type]"), None);
+    }
+
+    #[test]
+    fn a_payment_method_is_an_id_or_a_name_that_the_order_can_have() {
+        let f = Form::fragment(
+            r#"<select name="AdminPayment[payment_type]"><option value="12" selected>Безготівковий розрахунок</option><option value="13">Готівкою</option></select>"#,
+        );
+        for wanted in ["13", " готівкою "] {
+            assert_eq!(payment_method(&f, wanted).unwrap().value, "13", "«{wanted}»");
+        }
+        for wanted in ["99", "", "Готів"] {
+            assert!(payment_method(&f, wanted).unwrap_err().hint.unwrap().contains("13 «Готівкою»"), "«{wanted}»");
+        }
     }
 
     #[test]

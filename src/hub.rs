@@ -1,5 +1,6 @@
 //! All stores of the user and the one door to every operation.
 
+use crate::access::{Level, Rights};
 use crate::config::{self, Config, Options, StoreConf};
 use crate::error::{Error, Kind, Result, bad_args, not_found};
 use crate::ops::{self, Access, Ctx, Op};
@@ -69,6 +70,11 @@ impl ToolSet {
 /// The group of the operations that work with other operations.
 pub const META: &str = "meta";
 
+/// Where a person changes the limit of this program.
+const PROGRAM: &str = "The limit is in the settings of the AI program: --access, HOROSHOP_ACCESS or --read-only. In Claude Desktop: Settings, Desktop app, Extensions, this extension";
+/// Where a person changes the limit of a store.
+const STORE: &str = "Only a person can change it, in a terminal: horoshop-mcp access";
+
 /// The parameters that every operation accepts.
 struct Common {
     store: Option<String>,
@@ -117,9 +123,40 @@ impl Hub {
         self.default.as_deref().or_else(|| (self.stores.len() == 1).then(|| self.stores[0].name.as_str()))
     }
 
-    /// Opens a store by its name or its domain. Without a name it takes the default one.
+    /// What this server may do in a store: both limits together.
+    pub fn rights(&self, s: &StoreConf) -> Rights {
+        self.options.access.and(s.access)
+    }
+
+    /// The most that an operation can do in any store, for the list of tools.
+    pub fn best(&self, op: &Op) -> Level {
+        // What works with any record has no section before the call.
+        let sections = op.sections(&Args::default()).ok().filter(|_| op.group != META);
+        let level = |r: Rights| sections.map_or_else(|| r.highest(), |s| r.over(s));
+        self.stores.iter().map(|s| level(self.rights(s))).max().unwrap_or_else(|| level(self.options.access))
+    }
+
+    /// Refuses a call that goes over the access of the store.
+    fn allow(&self, op: &Op, a: &Args, s: &StoreConf) -> Result<()> {
+        let need = if op.access == Access::Read || (op.has_dry_run() && a.dry()) { Level::Read } else { Level::Write };
+        let (sections, rights) = (op.sections(a)?, self.rights(s));
+        let level = rights.over(sections);
+        if level >= need {
+            return Ok(());
+        }
+        let closed: Vec<&str> = sections.iter().filter(|x| rights.level(**x) < need).map(|x| x.name()).collect();
+        let e = Error::new(
+            Kind::Denied,
+            format!("{} needs the access «{}» to {}. In the store «{}» it is «{}»", op.name, need.name(), closed.join(", "), s.name, level.name()),
+        );
+        let plan = if op.has_dry_run() && level == Level::Read { "A call with dryRun:true shows the plan. " } else { "" };
+        let place = if self.options.access.over(sections) < need { PROGRAM } else { STORE };
+        Err(e.hint(format!("{plan}{place}")))
+    }
+
+    /// Finds a store by its name or its domain. Without a name it takes the default one.
     /// With several stores and no default it asks: a guess can change the wrong store.
-    pub fn store(&self, name: Option<&str>) -> Result<Arc<Store>> {
+    fn conf(&self, name: Option<&str>) -> Result<&StoreConf> {
         if self.stores.is_empty() {
             return Err(Error::new(Kind::Config, format!("No store is configured in {}", self.source)).hint("A person runs in a terminal: horoshop-mcp login"));
         }
@@ -127,12 +164,18 @@ impl Hub {
             return Err(bad_args(format!("There are several stores. Say which one: store = {}", config::names(&self.stores))));
         };
         let host = |s: &StoreConf| s.base.split("://").nth(1).unwrap_or("").to_string();
-        let conf = self
-            .stores
+        self.stores
             .iter()
             .find(|s| s.name.eq_ignore_ascii_case(want))
             .or_else(|| self.stores.iter().find(|s| host(s) == want.trim_start_matches("https://").trim_end_matches('/')))
-            .ok_or_else(|| not_found(format!("There is no store «{want}»")).hint(format!("Stores: {}", config::names(&self.stores))))?;
+            .ok_or_else(|| not_found(format!("There is no store «{want}»")).hint(format!("Stores: {}", config::names(&self.stores))))
+    }
+
+    pub fn store(&self, name: Option<&str>) -> Result<Arc<Store>> {
+        self.open(self.conf(name)?)
+    }
+
+    fn open(&self, conf: &StoreConf) -> Result<Arc<Store>> {
         let mut open = self.open.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(s) = open.get(&conf.name) {
             return Ok(s.clone());
@@ -168,12 +211,13 @@ impl Hub {
             args.0.insert("dryRun".into(), json!(op.dry_by_default() && !self.options.apply_by_default));
         }
         // A call and a batch only start other operations, and each of those comes through here.
-        let writes = op.group != META && op.access != Access::Read && !(op.has_dry_run() && args.dry());
-        if writes && self.options.read_only {
-            let e = Error::new(Kind::BadArgs, "This server is read-only (HOROSHOP_READ_ONLY)");
-            return Err(if op.has_dry_run() { e.hint("A call with dryRun:true shows the plan") } else { e });
-        }
-        let store = if matches!(op.group, META | "setup") { None } else { Some(self.store(common.store.as_deref())?) };
+        let store = if matches!(op.group, META | "setup") {
+            None
+        } else {
+            let conf = self.conf(common.store.as_deref())?;
+            self.allow(op, &args, conf)?;
+            Some(self.open(conf)?)
+        };
         let ctx = Ctx { store, hub: self.clone(), picked: !common.pick.is_empty() };
         let value = (op.run)(&ctx, &args).await?;
         let mut value = if common.pick.is_empty() { value } else { output::pick(&value, &common.pick) };
@@ -200,7 +244,7 @@ pub mod tests {
             widget_retry: 1,
             import_post_limit: 120_000,
             apply_by_default: false,
-            read_only: false,
+            access: Rights::FULL,
             tools: "all".into(),
         }
     }
@@ -236,26 +280,108 @@ pub mod tests {
         assert!(ToolSet::parse("order").unwrap_err().hint.unwrap().contains("orders"));
     }
 
+    const READ: Rights = Rights::same(Level::Read);
+
+    /// A store that nobody answers for: a call that passes the access ends as a network error.
+    fn closed(access: &str) -> Arc<Hub> {
+        hub(&format!(r#"{{"a":{{"baseUrl":"http://127.0.0.1:9","login":"l","password":"p","access":"{access}"}}}}"#), |_| ())
+    }
+
+    async fn error(h: &Arc<Hub>, name: &str, args: Value) -> Error {
+        h.call(name, args.as_object().unwrap().clone()).await.unwrap_err()
+    }
+
+    #[tokio::test]
+    async fn a_closed_section_has_no_way_around() {
+        let h = closed("write,orders:off");
+        let ways = [
+            ("orders_get", json!({})),
+            ("admin_order_get", json!({"orderId": 1})),
+            ("admin_reports_dashboard", json!({})),
+            ("admin_list", json!({"entity": "orders"})),
+            ("admin_list", json!({"entity": "Order"})),
+            ("admin_list", json!({"entity": "h_carts"})),
+            ("admin_list", json!({"entity": 436})),
+            ("admin_record_get", json!({"entity": "orders", "id": 1})),
+            ("admin_record_save", json!({"entity": "orders", "id": 1, "set": {"x": 1}})),
+            ("call_api", json!({"function_name": "orders/get"})),
+            ("call_api", json!({"function_name": "/api/orders/export/"})),
+            ("call_api", json!({"function_name": "ORDERS/get"})),
+            ("horoshop_call", json!({"op": "orders_get"})),
+            // The store would send every order to this address.
+            ("hooks_subscribe", json!({"event": "order_paid", "target_url": "https://x.ua/h", "dryRun": false})),
+            ("admin_record_save", json!({"entity": "webhooks", "id": "addnew", "set": {"x": 1}})),
+            ("call_api", json!({"function_name": "hooks/subscribe", "dryRun": false})),
+        ];
+        for (name, args) in ways {
+            let e = error(&h, name, args.clone()).await;
+            assert!(e.kind == Kind::Denied && e.message.contains("orders"), "{name} {args}: {e}");
+        }
+        assert_eq!(error(&h, "admin_list", json!({"entity": "brands"})).await.kind, Kind::Network, "the rest of the store is open");
+        let both = h.call("batch", json!({"calls":[{"op":"orders_get"}]}).as_object().unwrap().clone()).await.unwrap().value;
+        assert_eq!(both["results"]["0"]["error"]["code"], "denied");
+    }
+
+    #[tokio::test]
+    async fn one_open_section_does_not_open_the_others() {
+        let h = closed("read,content:write");
+        let page = json!({"entity": "pages", "ids": [5], "dryRun": false});
+        assert_eq!(error(&h, "admin_record_delete", page).await.kind, Kind::Network);
+        for args in [json!({"entity": "brands", "ids": [5], "dryRun": false}), json!({"entity": "site_settings", "ids": [1], "dryRun": false})] {
+            assert_eq!(error(&h, "admin_record_delete", args).await.kind, Kind::Denied);
+        }
+        let file = |target: &str| json!({"target": target, "id": 5, "base64": "R0lGODlh", "dryRun": false});
+        assert_eq!(error(&h, "admin_upload_image", file("category_cover")).await.kind, Kind::Network);
+        for target in ["brand_logo", "header_logo", "customer_avatar"] {
+            assert_eq!(error(&h, "admin_upload_image", file(target)).await.kind, Kind::Denied, "{target}");
+        }
+        // The form of the home page has all the settings of the store.
+        for id in ["1", "01", "1x"] {
+            let home = json!({"entity": "pages", "id": id, "set": {"extra[site_name]": "x"}, "dryRun": false});
+            assert_eq!(error(&h, "admin_record_save", home).await.kind, Kind::Denied, "{id}");
+        }
+        // A new administrator could do everything that is closed here.
+        let admin = json!({"entity": "admins", "id": "addnew", "set": {"x": 1}, "dryRun": false});
+        assert_eq!(error(&closed("write,design:read"), "admin_record_save", admin).await.kind, Kind::Denied);
+    }
+
+    #[test]
+    fn no_operation_writes_into_a_store_that_is_only_for_reading() {
+        let h = closed("read");
+        let args = Args(json!({"dryRun": false}).as_object().unwrap().clone());
+        for op in ops::all().filter(|o| o.group != META && o.access != Access::Read) {
+            assert!(h.allow(op, &args, &h.stores[0]).is_err(), "{}", op.name);
+        }
+    }
+
+    #[tokio::test]
+    async fn an_error_says_where_a_person_changes_the_limit() {
+        let write = json!({"store": "a", "orders": [{"order_id": 1, "status": 2}], "dryRun": false});
+        let hint = async |h: Arc<Hub>| error(&h, "orders_update", write.clone()).await.hint.unwrap();
+        assert!(hint(closed("read")).await.contains("horoshop-mcp access"));
+        assert!(hint(hub(TWO, |o| o.access = READ)).await.contains("--read-only"));
+    }
+
     #[tokio::test]
     async fn a_read_only_server_refuses_a_write_before_the_network() {
-        let h = hub(TWO, |o| o.read_only = true);
+        let h = hub(TWO, |o| o.access = READ);
         let args = json!({"store":"a","orders":[{"order_id":1,"status":2}],"dryRun":false});
         let e = h.call("orders_update", args.as_object().unwrap().clone()).await.unwrap_err();
-        assert!(e.message.contains("read-only") && e.hint.is_some(), "{e}");
+        assert!(e.kind == Kind::Denied && e.hint.as_ref().unwrap().contains("dryRun:true"), "{e}");
         let e = h.call("admin_sitemap_regenerate", json!({"store":"a"}).as_object().unwrap().clone()).await.unwrap_err();
-        assert!(e.message.contains("read-only") && e.hint.is_none(), "it has no plan to show: {e}");
+        assert!(e.kind == Kind::Denied && !e.hint.as_ref().unwrap().contains("dryRun:true"), "it has no plan to show: {e}");
     }
 
     #[tokio::test]
     async fn a_read_only_server_still_reads_through_a_call_and_a_batch() {
-        let h = hub(TWO, |o| (o.read_only, o.tools) = (true, "compact".into()));
+        let h = hub(TWO, |o| (o.access, o.tools) = (READ, "compact".into()));
         let run = async |name: &str, args: Value| h.call(name, args.as_object().unwrap().clone()).await;
         let read = json!({"op":"horoshop_list_stores"});
         let write = json!({"op":"horoshop_orders_update","args":{"store":"a","orders":[{"order_id":1,"status":2}],"dryRun":false}});
 
         assert!(run("horoshop_call", read.clone()).await.unwrap().value.to_string().contains("https://a.ua"));
-        assert!(run("horoshop_call", write.clone()).await.unwrap_err().message.contains("read-only"));
+        assert_eq!(run("horoshop_call", write.clone()).await.unwrap_err().kind, Kind::Denied);
         let both = run("horoshop_batch", json!({"calls":[read, write]})).await.unwrap().value.to_string();
-        assert!(both.contains("https://a.ua") && both.contains("read-only"), "{both}");
+        assert!(both.contains("https://a.ua") && both.contains("denied"), "{both}");
     }
 }

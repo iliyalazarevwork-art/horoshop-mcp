@@ -5,7 +5,7 @@
   "display_name": "Магазин на Хорошопі",
   "version": "0.0.0",
   "description": "Замовлення, товари, SEO, редиректи, фіди й налаштування магазину в чаті з Claude. Неофіційний проєкт.",
-  "long_description": "Claude працює з магазином на Хорошопі: читає замовлення і звіти, знаходить і править товари, категорії, SEO, редиректи, фіди, дизайн і налаштування.\n\n- **Спочатку план.** Перед зміною сервер показує, що було і що стане.\n- **Пароль не йде в чат.** Claude Desktop тримає його в захищеному сховищі системи.\n- **Нічого зайвого.** Програма говорить тільки з магазином, статистику не збирає.\n\nПотрібні адреса магазину та окремий адміністратор для Claude. Його створюють в адмінці магазину.\n\nЦе не продукт Хорошопа. Нову задачу спочатку пробуйте на тестовому магазині.",
+  "long_description": "Claude працює з магазином на Хорошопі: читає замовлення і звіти, знаходить і править товари, категорії, SEO, редиректи, фіди, дизайн і налаштування.\n\n- **Права вирішуєте ви.** Claude може тільки читати або мати окремі права на замовлення, товари, сторінки й налаштування.\n- **Спочатку план.** Перед зміною сервер показує, що було і що стане.\n- **Пароль не йде в чат.** Claude Desktop тримає його в захищеному сховищі системи.\n- **Нічого зайвого.** Програма говорить тільки з магазином, статистику не збирає.\n\nПотрібні адреса магазину та окремий адміністратор для Claude. Його створюють в адмінці магазину.\n\nЦе не продукт Хорошопа. Нову задачу спочатку пробуйте на тестовому магазині.",
   "author": { "name": "Illia Lazariev", "url": "https://github.com/iliyalazarevwork-art" },
   "repository": { "type": "git", "url": "https://github.com/iliyalazarevwork-art/horoshop-mcp" },
   "homepage": "https://github.com/iliyalazarevwork-art/horoshop-mcp",
@@ -24,7 +24,8 @@
         "HOROSHOP_BASE_URL": "${user_config.address}",
         "HOROSHOP_LOGIN": "${user_config.login}",
         "HOROSHOP_PASSWORD": "${user_config.password}",
-        "HOROSHOP_READ_ONLY": "${user_config.read_only}"
+        "HOROSHOP_READ_ONLY": "${user_config.read_only}",
+        "HOROSHOP_ACCESS": "${user_config.access}"
       },
       "platform_overrides": {
         "win32": { "command": "${__dirname}/server/horoshop-mcp.exe" }
@@ -56,6 +57,13 @@
       "title": "Тільки читати",
       "description": "Claude дивиться магазин, але нічого в ньому не міняє",
       "default": false,
+      "required": false
+    },
+    "access": {
+      "type": "string",
+      "title": "Права за розділами",
+      "description": "Можна лишити порожнім. write,orders:off ховає замовлення, read,content:write дозволяє міняти лише сторінки й SEO",
+      "default": "",
       "required": false
     }
   },

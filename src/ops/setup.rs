@@ -1,6 +1,8 @@
 //! Stores and access.
 
-use super::{Ctx, Op, orders};
+use super::{Ctx, Op, no_section, orders};
+use crate::access::Section;
+use crate::config::StoreConf;
 use crate::error::{Result, bad_args};
 use crate::net::Req;
 use crate::op;
@@ -13,7 +15,7 @@ use std::time::Instant;
 const GROUP: &str = "setup";
 
 pub const OPS: &[Op] = &[
-    op!(Read "horoshop_list_stores", "Stores", "The names and the addresses of the configured stores. Never shows logins.",
+    op!(Read "horoshop_list_stores", "Stores", "The configured stores: name, address and what this server may do there (off, read, write). Never shows logins.",
         "магазини магазины список", [], list_stores),
     op!(Read "horoshop_check_auth", "Check the access",
         "Checks the public API and the admin panel of a store. Without `store` it checks every store.",
@@ -27,17 +29,20 @@ pub mod direct {
 
     pub const OPS: &[Op] = &[
         op!(Read "horoshop_auth", "Get an API token", "Gets a token for the public API and keeps it. The answer never contains the token.",
-            "токен авторизація", [opt("force_refresh", T::Bool, "Log in again also when the token is alive")], auth),
-        op!(Write "horoshop_call_api", "Call an API function",
+            "токен авторизація", [opt("force_refresh", T::Bool, "Log in again also when the token is alive")], auth)
+        .reach(no_section),
+        op!(Destructive "horoshop_call_api", "Call an API function",
             "Calls any function of the public API by its name, for functions that have no operation here. Functions that change data show the plan first.",
             "довільний виклик произвольный вызов функция апи",
-            [req("function_name", T::Str, "e.g. catalog/export"), opt("params", T::Map, "Parameters without the token"), DRY], call_api),
+            [req("function_name", T::Str, "e.g. catalog/export"), opt("params", T::Map, "Parameters without the token"), DRY], call_api)
+        .reach(section_of),
     ];
 }
 
 async fn list_stores(c: &Ctx, _: &Args) -> Result<Value> {
     let default = c.hub.default_store();
-    let stores: Vec<Value> = c.hub.stores().iter().map(|s| json!({ "name": s.name, "url": s.base, "default": default == Some(s.name.as_str()) })).collect();
+    let one = |s: &StoreConf| json!({ "name": s.name, "url": s.base, "default": default == Some(s.name.as_str()), "access": c.hub.rights(s).to_string() });
+    let stores: Vec<Value> = c.hub.stores().iter().map(one).collect();
     if stores.is_empty() {
         return Ok(json!({ "stores": [], "how": format!("No store in {}. A person runs in a terminal: horoshop-mcp login", c.hub.source) }));
     }
@@ -103,7 +108,7 @@ fn only_reads(func: &str) -> bool {
     last.starts_with("export") || last.starts_with("get") || last == "auth"
 }
 
-async fn call_api(c: &Ctx, a: &Args) -> Result<Value> {
+fn function_of(a: &Args) -> Result<&str> {
     let func = match a.need("function_name")?.trim_matches('/').trim_start_matches("api/") {
         // Names from another server that the store does not have.
         "orders/export" => "orders/get",
@@ -116,6 +121,23 @@ async fn call_api(c: &Ctx, a: &Args) -> Result<Value> {
     if func.is_empty() || !func.chars().all(ok) {
         return Err(bad_args(format!("«{func}» is not a function name")));
     }
+    Ok(func)
+}
+
+/// The start of the name says whose data it is. A function that nobody knows can be anything.
+fn section_of(a: &Args) -> Result<&'static [Section]> {
+    Ok(match function_of(a)?.split('/').next().unwrap_or("") {
+        "orders" => &[Section::Orders],
+        "users" | "customer-groups" | "price-levels" => &[Section::Customers],
+        "catalog" | "icons" | "productSet" => &[Section::Products],
+        "pages" => &[Section::Content],
+        "payment" | "delivery" | "currency" => &[Section::Settings],
+        _ => Section::ALL,
+    })
+}
+
+async fn call_api(c: &Ctx, a: &Args) -> Result<Value> {
+    let func = function_of(a)?;
     let params = a.get("params").cloned().unwrap_or_else(|| json!({}));
     if !only_reads(func) && a.dry() {
         return Ok(orders::will_send(func, &params));

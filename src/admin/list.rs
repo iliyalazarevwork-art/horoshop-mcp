@@ -9,6 +9,7 @@ use super::session::{Admin, CHECKCODE};
 use crate::error::{Result, bad_args, unexpected};
 use crate::memo::DAY;
 use crate::net::Req;
+use crate::net::body::query_encode;
 use futures_util::future::try_join_all;
 use std::collections::HashSet;
 
@@ -68,7 +69,7 @@ impl Query {
 
     fn address(&self) -> String {
         self.url.clone().unwrap_or_else(|| {
-            let parent = self.parent.as_ref().map(|p| format!("&parent={p}")).unwrap_or_default();
+            let parent = self.parent.as_ref().map(|p| format!("&parent={}", query_encode(p))).unwrap_or_default();
             format!("/adminLegacy/data.php?handler={}{parent}", self.handler)
         })
     }
@@ -370,6 +371,11 @@ fn kind_help(kind: &str) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_parent_cannot_open_another_list() {
+        assert_eq!(Query::all(349).under(Some("1&handler=443")).address().matches("handler=").count(), 1);
+    }
 
     fn cols() -> Vec<Column> {
         let c = |param: &str, label: &str, kind: &str, options: &[(&str, &str)]| Column {

@@ -6,6 +6,7 @@
 use super::form::{Form, Val};
 use super::session::{Admin, CHECKCODE};
 use crate::error::{Error, Kind, Result, bad_args, needs_confirm, not_found, rejected};
+use crate::net::body::query_encode;
 use crate::net::{File, Req};
 use crate::output::short;
 use serde_json::{Map, Value, json};
@@ -39,17 +40,20 @@ impl Target {
         self
     }
 
+    /// The id and the parent come from the model. Encoded, they cannot add a parameter
+    /// and open a record of another section.
     pub fn path(&self) -> String {
         if let Some(u) = &self.url {
             let sep = if u.contains('?') { '&' } else { '?' };
             return format!("{u}{sep}checkcode={CHECKCODE}");
         }
-        let mut p = format!("/adminLegacy/edit.php?id={}&handler={}&handlertable={}&checkcode={CHECKCODE}", self.id, self.handler, self.table);
+        let id = query_encode(&self.id);
+        let mut p = format!("/adminLegacy/edit.php?id={id}&handler={}&handlertable={}&checkcode={CHECKCODE}", self.handler, self.table);
         if self.show_pages {
             p.push_str("&showPages");
         }
         if let Some(parent) = &self.parent {
-            p.push_str(&format!("&parent={parent}"));
+            p.push_str(&format!("&parent={}", query_encode(parent)));
         }
         p
     }
@@ -340,6 +344,13 @@ mod tests {
     fn run(edit: &Edit) -> Result<(Form, Plan)> {
         let mut f = Form::parse(PAGE).unwrap();
         plan(&mut f, edit).map(|p| (f, p))
+    }
+
+    #[test]
+    fn an_id_cannot_open_a_record_of_another_section() {
+        let p = Target::new("5&handler=443&id=7", 349, "h_brands").under(Some("1&handler=443")).path();
+        assert_eq!((p.matches("handler=").count(), p.matches("?id=").count() + p.matches("&id=").count()), (1, 1), "{p}");
+        assert!(Target::new("addnew", 4, "pages").under(Some("1060")).path().ends_with("&parent=1060"));
     }
 
     #[test]

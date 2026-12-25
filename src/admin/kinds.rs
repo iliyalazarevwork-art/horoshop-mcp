@@ -3,8 +3,9 @@
 //! A kind has a number («handler») and a table. The number and the table open the
 //! list, the editor and the save of any record in the same way.
 
-use super::edit::Target;
+use super::edit::{NEW, Target};
 use super::session::Admin;
+use crate::access::Section::{self, Content, Customers, Orders, Products, Settings};
 use crate::error::{Error, Kind as ErrorKind, Result, bad_args};
 use crate::memo::DAY;
 use crate::net::Req;
@@ -36,6 +37,8 @@ pub struct Kind {
     pub table: &'static str,
     pub slug: &'static str,
     pub title: &'static str,
+    /// Whose data it is, for the access of the AI.
+    pub sections: &'static [Section],
     pub editor: Editor,
     pub delete: Delete,
     /// The number differs between stores: the menu of the store has the real one.
@@ -44,8 +47,8 @@ pub struct Kind {
     pub hold: &'static [&'static str],
 }
 
-const fn k(handler: u32, table: &'static str, slug: &'static str, title: &'static str) -> Kind {
-    Kind { handler, table, slug, title, editor: Editor::Form, delete: Delete::List, menu: None, hold: &[] }
+const fn k(handler: u32, table: &'static str, slug: &'static str, title: &'static str, sections: &'static [Section]) -> Kind {
+    Kind { handler, table, slug, title, sections, editor: Editor::Form, delete: Delete::List, menu: None, hold: &[] }
 }
 
 pub const PAGES: u32 = 4;
@@ -56,84 +59,86 @@ pub const ORDERS: u32 = 443;
 const USE_SETTINGS: Delete = Delete::No("The store has one record of settings, it cannot be deleted");
 
 pub const ALL: &[Kind] = &[
-    Kind { delete: Delete::Tree, ..k(PAGES, "pages", "pages", "Сторінки й категорії") },
-    Kind { hold: &["names[presence]", "names[countdown_end_time]"], ..k(PRODUCTS, "h_products", "products", "Товари") },
+    Kind { delete: Delete::Tree, ..k(PAGES, "pages", "pages", "Сторінки й категорії", &[Content]) },
+    Kind { hold: &["names[presence]", "names[countdown_end_time]"], ..k(PRODUCTS, "h_products", "products", "Товари", &[Products]) },
     // The form shows the first rubric, not the rubric of the article.
-    Kind { hold: &["names[parent]"], ..k(BLOG, "h_news", "blog_posts", "Статті блогу й новини") },
+    Kind { hold: &["names[parent]"], ..k(BLOG, "h_news", "blog_posts", "Статті блогу й новини", &[Content]) },
     Kind {
         editor: Editor::Other("horoshop_admin_order_get and horoshop_admin_order_update"),
         delete: Delete::No("Use horoshop_admin_order_delete"),
-        ..k(ORDERS, "h_carts", "orders", "Замовлення")
+        ..k(ORDERS, "h_carts", "orders", "Замовлення", &[Orders])
     },
-    k(32, "h_users", "customers", "Клієнти"),
-    k(259, "h_discount_card", "client_cards", "Картки клієнтів"),
-    k(229, "h_comments", "reviews", "Відгуки й коментарі"),
-    k(244, "h_call_me", "callbacks", "Зворотний дзвінок"),
-    k(278, "h_favorites", "back_in_stock", "Повідомити про наявність"),
-    k(263, "h_coupon", "coupons", "Сертифікати й купони"),
-    k(264, "h_discount_card_settings", "cumulative_discounts", "Накопичувальні знижки"),
-    k(234, "h_payment_type", "payment_methods", "Способи оплати"),
-    k(235, "h_delivery", "delivery_methods", "Способи доставки"),
-    k(262, "h_currency", "currencies", "Валюти"),
-    k(341, "h_currency_rates", "currency_rates", "Курси валют"),
-    k(439, "h_price_levels", "price_levels", "Типи цін"),
-    k(440, "h_customer_groups", "customer_groups", "Групи покупців"),
-    Kind { delete: Delete::Status, ..k(436, "h_order_statuses", "order_statuses", "Статуси замовлень") },
-    k(349, "h_brands", "brands", "Бренди"),
-    k(346, "h_colors", "colors", "Кольори"),
-    k(351, "h_colors_simple", "filter_colors", "Кольори фільтра"),
-    k(373, "h_icons", "stickers", "Стікери товарів"),
-    k(293, "h_hints", "attribute_tooltips", "Підказки до характеристик"),
-    k(428, "h_conditions", "product_conditions", "Стан товару"),
-    k(321, "h_residues", "stock_residues", "Залишки на складах"),
-    k(454, "h_suppliers", "suppliers", "Постачальники"),
-    k(394, "h_banners_improved", "banners", "Банери"),
-    k(378, "h_benefits", "benefits", "Переваги магазину"),
-    k(380, "h_socials", "social_networks", "Соцмережі"),
-    k(364, "h_presets", "filter_presets", "Пресети фільтрів (SEO)"),
-    k(422, "h_indexed_filters", "indexed_filters", "Індексовані фільтри"),
-    k(391, "h_seo_handlers", "seo_templates", "Шаблони SEO"),
-    k(340, "l10n", "interface_translation", "Переклад інтерфейсу"),
-    k(363, "h_sms_templates", "sms_templates", "Шаблони SMS"),
-    k(261, "h_export_files", "export_templates", "Шаблони експорту"),
-    k(429, "h_marketplace_templates", "marketplaces", "Маркетплейси"),
-    k(427, "h_marketplaces_presence_settings", "marketplace_availability", "Наявність для маркетплейсів"),
-    k(407, "h_marketing_system", "marketing_services", "Маркетингові сервіси"),
-    k(425, "h_validation_files", "external_service_files", "Файли для зовнішніх сервісів"),
-    k(412, "h_hook_subscriber", "webhook_subscribers", "Вебхуки"),
-    k(387, "h_np_senders", "novapost_senders", "Нова пошта: відправники"),
-    k(441, "h_np_contact_persons", "novapost_contacts", "Нова пошта: контактні особи"),
-    k(438, "h_installments_payment", "installment_terms", "Оплата частинами: терміни"),
-    k(447, "h_monobank_installments_payment", "monobank_installment_terms", "monobank: покупка частинами"),
-    k(449, "h_checkbox_taxes", "checkbox_taxes", "Checkbox: податкові ставки"),
+    k(32, "h_users", "customers", "Клієнти", &[Customers]),
+    k(259, "h_discount_card", "client_cards", "Картки клієнтів", &[Customers]),
+    k(229, "h_comments", "reviews", "Відгуки й коментарі", &[Customers]),
+    k(244, "h_call_me", "callbacks", "Зворотний дзвінок", &[Customers]),
+    k(278, "h_favorites", "back_in_stock", "Повідомити про наявність", &[Customers]),
+    k(263, "h_coupon", "coupons", "Сертифікати й купони", &[Customers]),
+    k(264, "h_discount_card_settings", "cumulative_discounts", "Накопичувальні знижки", &[Customers]),
+    k(234, "h_payment_type", "payment_methods", "Способи оплати", &[Settings]),
+    k(235, "h_delivery", "delivery_methods", "Способи доставки", &[Settings]),
+    k(262, "h_currency", "currencies", "Валюти", &[Settings]),
+    k(341, "h_currency_rates", "currency_rates", "Курси валют", &[Settings]),
+    k(439, "h_price_levels", "price_levels", "Типи цін", &[Customers]),
+    k(440, "h_customer_groups", "customer_groups", "Групи покупців", &[Customers]),
+    Kind { delete: Delete::Status, ..k(436, "h_order_statuses", "order_statuses", "Статуси замовлень", &[Orders]) },
+    k(349, "h_brands", "brands", "Бренди", &[Products]),
+    k(346, "h_colors", "colors", "Кольори", &[Products]),
+    k(351, "h_colors_simple", "filter_colors", "Кольори фільтра", &[Products]),
+    k(373, "h_icons", "stickers", "Стікери товарів", &[Products]),
+    k(293, "h_hints", "attribute_tooltips", "Підказки до характеристик", &[Products]),
+    k(428, "h_conditions", "product_conditions", "Стан товару", &[Products]),
+    k(321, "h_residues", "stock_residues", "Залишки на складах", &[Products]),
+    k(454, "h_suppliers", "suppliers", "Постачальники", &[Products]),
+    k(394, "h_banners_improved", "banners", "Банери", &[Content]),
+    k(378, "h_benefits", "benefits", "Переваги магазину", &[Content]),
+    k(380, "h_socials", "social_networks", "Соцмережі", &[Settings]),
+    k(364, "h_presets", "filter_presets", "Пресети фільтрів (SEO)", &[Content]),
+    k(422, "h_indexed_filters", "indexed_filters", "Індексовані фільтри", &[Content]),
+    k(391, "h_seo_handlers", "seo_templates", "Шаблони SEO", &[Content]),
+    k(340, "l10n", "interface_translation", "Переклад інтерфейсу", &[Settings]),
+    k(363, "h_sms_templates", "sms_templates", "Шаблони SMS", &[Settings]),
+    k(261, "h_export_files", "export_templates", "Шаблони експорту", &[Products]),
+    k(429, "h_marketplace_templates", "marketplaces", "Маркетплейси", &[Products]),
+    k(427, "h_marketplaces_presence_settings", "marketplace_availability", "Наявність для маркетплейсів", &[Products]),
+    k(407, "h_marketing_system", "marketing_services", "Маркетингові сервіси", &[Settings]),
+    k(425, "h_validation_files", "external_service_files", "Файли для зовнішніх сервісів", &[Settings]),
+    // A webhook sends orders and customers to another address.
+    k(412, "h_hook_subscriber", "webhook_subscribers", "Вебхуки", &[Settings, Orders, Customers]),
+    k(387, "h_np_senders", "novapost_senders", "Нова пошта: відправники", &[Settings]),
+    k(441, "h_np_contact_persons", "novapost_contacts", "Нова пошта: контактні особи", &[Settings]),
+    k(438, "h_installments_payment", "installment_terms", "Оплата частинами: терміни", &[Settings]),
+    k(447, "h_monobank_installments_payment", "monobank_installment_terms", "monobank: покупка частинами", &[Settings]),
+    k(449, "h_checkbox_taxes", "checkbox_taxes", "Checkbox: податкові ставки", &[Settings]),
     Kind {
-        menu: Some("settings_vchasno_payment_types"), ..k(458, "h_vchasno_payment_types", "vchasno_payment", "Вчасно.Каса: способи оплати")
+        menu: Some("settings_vchasno_payment_types"), ..k(458, "h_vchasno_payment_types", "vchasno_payment", "Вчасно.Каса: способи оплати", &[Settings])
     },
-    k(7, "admins", "admins", "Користувачі адмінки"),
+    // An administrator can do everything, so only full access can add one.
+    k(7, "admins", "admins", "Користувачі адмінки", Section::ALL),
     Kind {
         editor: Editor::Single("/adminLegacy/utils/site_settings.php"),
         delete: USE_SETTINGS,
-        ..k(PAGES, "pages", "site_settings", "Загальні налаштування магазину")
+        ..k(PAGES, "pages", "site_settings", "Загальні налаштування магазину", &[Settings])
     },
     Kind {
         editor: Editor::Single("/adminLegacy/utils/payment_settings.php"),
         delete: USE_SETTINGS,
-        ..k(437, "h_payment_integration_settings_extra", "payment_settings", "Налаштування платіжних систем")
+        ..k(437, "h_payment_integration_settings_extra", "payment_settings", "Налаштування платіжних систем", &[Settings])
     },
     Kind {
         editor: Editor::Other("horoshop_admin_template_schema and horoshop_admin_product_template_get"),
         delete: Delete::No("Delete a template in the admin panel"),
-        ..k(1, "h_data_templates", "data_templates", "Шаблони товарів")
+        ..k(1, "h_data_templates", "data_templates", "Шаблони товарів", &[Products])
     },
     Kind {
         editor: Editor::Other("horoshop_admin_dictionary_values"),
         delete: Delete::No("Use horoshop_admin_dictionary_delete"),
-        ..k(207, "h_attribute_lists", "attribute_lists", "Довідники")
+        ..k(207, "h_attribute_lists", "attribute_lists", "Довідники", &[Products])
     },
     Kind {
         editor: Editor::Other("horoshop_admin_languages and horoshop_admin_language_set"),
         delete: Delete::No("Turn a language off with horoshop_admin_language_set"),
-        ..k(339, "h_languages", "languages", "Мови")
+        ..k(339, "h_languages", "languages", "Мови", &[Settings])
     },
 ];
 
@@ -188,6 +193,13 @@ fn in_menu(v: &Value, name: &str) -> Option<u32> {
 }
 
 impl Kind {
+    /// Whose data one record is. The page 1 is the home page and all the settings of the
+    /// store in one form, and the panel takes «01» and «1x» for 1 too.
+    pub fn sections_of(&self, id: &str) -> &'static [Section] {
+        let other_page = matches!(id, NEW | "0") || (id != "1" && !id.starts_with('0') && !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()));
+        if self.handler == PAGES && !self.is_single() && !other_page { &[Content, Settings] } else { self.sections }
+    }
+
     pub fn has_form(&self) -> Result<()> {
         match self.editor {
             Editor::Other(how) => Err(bad_args(format!("The entity «{}» has its own operations", self.slug)).hint(format!("Use {how}"))),
@@ -231,6 +243,19 @@ mod tests {
     use super::*;
     use serde_json::json;
     use std::collections::HashSet;
+
+    #[test]
+    fn the_home_page_is_also_the_settings_of_the_store() {
+        let pages = find("pages").unwrap();
+        for id in ["1", "01", " 1", "1x", "1.0", "+1", "1&id=5", ""] {
+            assert_eq!(pages.sections_of(id), [Content, Settings], "«{id}»");
+        }
+        for id in ["10", "1055", "addnew", "0"] {
+            assert_eq!(pages.sections_of(id), [Content], "«{id}»");
+        }
+        assert_eq!(find("site_settings").unwrap().sections_of("1"), [Settings]);
+        assert_eq!(find("brands").unwrap().sections_of("1"), [Products]);
+    }
 
     #[test]
     fn a_kind_is_found_by_name_number_and_table() {

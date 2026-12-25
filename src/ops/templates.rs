@@ -8,6 +8,7 @@ use crate::admin::template::{self, Group};
 use crate::admin::{Form, Val};
 use crate::error::{Error, Kind, Result, bad_args, not_found, rejected, unexpected};
 use crate::net::Req;
+use crate::net::body::query_encode;
 use crate::op;
 use crate::schema::{Args, DRY, T, opt, req, text_of};
 use serde_json::{Value, json};
@@ -47,7 +48,7 @@ fn missing(id: &str) -> Error {
 }
 
 fn form_path(id: &str) -> String {
-    format!("/adminLegacy/forms/handlers.php?edit={id}")
+    format!("/adminLegacy/forms/handlers.php?edit={}", query_encode(id))
 }
 
 async fn list(c: &Ctx, _: &Args) -> Result<Value> {
@@ -270,7 +271,7 @@ async fn param_delete(c: &Ctx, a: &Args) -> Result<Value> {
         out["warning"] = json!("Products of this template lose the values of this field. No way back");
         return Ok(out);
     }
-    let r = c.admin().send(Req::get(format!("{SAVER}?paramdel={param}&checkcode={CHECKCODE}")).follow(false)).await?;
+    let r = c.admin().send(Req::get(format!("{SAVER}?paramdel={}&checkcode={CHECKCODE}", query_encode(param))).follow(false)).await?;
     if r.status >= 400 {
         return Err(rejected(format!("The panel refused to delete the field: HTTP {}", r.status)));
     }

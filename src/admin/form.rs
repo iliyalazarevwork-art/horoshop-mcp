@@ -213,6 +213,18 @@ impl Form {
         self.checks.iter().any(|c| c.name == name)
     }
 
+    /// The lists where nothing is chosen, with their first choices. A browser sends the first
+    /// choice of such a list. This program does not guess, so the store can refuse a new record.
+    pub fn unchosen(&self) -> Vec<String> {
+        const SHOWN: usize = 6;
+        let open = self.selects.iter().filter(|s| self.is_unknown(&s.name));
+        open.map(|s| {
+            let some: Vec<String> = s.options.iter().take(SHOWN).map(|o| format!("{} «{}»", o.value, o.label)).collect();
+            format!("{} ({}{})", s.name, some.join(", "), if s.options.len() > SHOWN { ", …" } else { "" })
+        })
+        .collect()
+    }
+
     pub fn select_of(&self, name: &str) -> Option<&Select> {
         self.selects.iter().find(|s| s.name == name)
     }
@@ -394,6 +406,14 @@ mod tests {
         assert_eq!(f.all("names[off]"), ["0", "1"]);
         f.set("r", &Val::from("a"));
         assert_eq!(f.all("r"), ["a"]);
+    }
+
+    #[test]
+    fn a_refused_record_names_the_lists_without_a_choice() {
+        let mut f = Form::parse(PAGE).unwrap();
+        assert_eq!(f.unchosen(), ["names[parent] (0 «[виберіть]», 5 «Кава»)"]);
+        f.set("names[parent]", &Val::One("5".into()));
+        assert!(f.unchosen().is_empty());
     }
 
     #[test]

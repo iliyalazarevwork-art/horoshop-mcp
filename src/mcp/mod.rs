@@ -6,6 +6,7 @@
 
 mod prompts;
 
+use crate::access::{Level, Rights};
 use crate::error::Kind;
 use crate::hub::{Hub, META};
 use crate::ops::{self, Access, Op};
@@ -45,17 +46,32 @@ fn info() -> Value {
     json!({ "name": "horoshop", "title": "Horoshop", "version": env!("CARGO_PKG_VERSION") })
 }
 
+const PLAN_FIRST: &str = "A write shows the plan first (dryRun is true by default). Show the plan to the person, then repeat the call with dryRun:false. After a save the server reads the record again.";
+
+/// What the model may do, in as few words as the settings allow.
+fn access(hub: &Hub) -> String {
+    let all: Vec<(&str, Rights)> = hub.stores().iter().map(|s| (s.name.as_str(), hub.rights(s))).collect();
+    let first = all.first().map_or(hub.options.access, |(_, r)| *r);
+    let same = all.iter().all(|(_, r)| *r == first);
+    if same && first == Rights::FULL {
+        return PLAN_FIRST.into();
+    }
+    if same && first == Rights::same(Level::Read) {
+        return "This server is read-only. A write only shows its plan, dryRun:false is refused.".into();
+    }
+    let rules = if same { first.to_string() } else { all.iter().map(|(name, r)| format!("{name} = {r}")).collect::<Vec<_>>().join("; ") };
+    format!(
+        "Access that the person gave you: {rules}. The first word is for the whole store, then the exceptions. off: closed. read: data and the plan of a change. write: changes too. Only the person can change the access.\n- {PLAN_FIRST}"
+    )
+}
+
 pub fn instructions(hub: &Hub) -> String {
     let many = if hub.tool_set().compact {
         "horoshop_find gives operations and their parameters by words in any language. horoshop_call runs one operation. horoshop_batch runs several: reads at the same time, writes in order."
     } else {
         "Several operations in one request: horoshop_batch runs reads at the same time and writes in order."
     };
-    let write = if hub.options.read_only {
-        "This server is read-only. A write only shows its plan, dryRun:false is refused."
-    } else {
-        "A write shows the plan first (dryRun is true by default). Show the plan to the person, then repeat the call with dryRun:false. After a save the server reads the record again."
-    };
+    let write = access(hub);
     let mut s = format!(
         "Horoshop stores: orders, products, categories, SEO, design, settings.\n\
          - {many}\n\
@@ -76,10 +92,11 @@ pub fn instructions(hub: &Hub) -> String {
 
 fn tool(hub: &Hub, op: &Op, stores: &[&str]) -> Value {
     let write = op.access != Access::Read;
-    let limit = match hub.options.read_only && write {
+    let saves = hub.best(op) == Level::Write;
+    let limit = match write && !saves {
         false => "",
-        true if op.has_dry_run() || op.group == META => " This server is read-only: only the plan works.",
-        true => " This server is read-only and refuses it.",
+        true if op.has_dry_run() || op.group == META => " The access is read-only: only the plan works.",
+        true => " The access is read-only, so it is refused.",
     };
     json!({
         "name": op.name,
@@ -88,8 +105,8 @@ fn tool(hub: &Hub, op: &Op, stores: &[&str]) -> Value {
         "inputSchema": op.schema(stores),
         "annotations": {
             "title": op.title,
-            "readOnlyHint": !write || hub.options.read_only,
-            "destructiveHint": op.access == Access::Destructive && !hub.options.read_only,
+            "readOnlyHint": !write || !saves,
+            "destructiveHint": op.access == Access::Destructive && saves,
             "openWorldHint": true,
         },
     })
@@ -98,7 +115,8 @@ fn tool(hub: &Hub, op: &Op, stores: &[&str]) -> Value {
 pub fn tools(hub: &Hub) -> Vec<Value> {
     let names: Vec<&str> = hub.stores().iter().map(|s| s.name.as_str()).collect();
     let several = if names.len() > 1 { names.as_slice() } else { &[] };
-    ops::all().filter(|o| hub.tool_set().lists(o)).map(|o| tool(hub, o, several)).collect()
+    // A closed section takes no place in the list. The instructions say that it is closed.
+    ops::all().filter(|o| hub.tool_set().lists(o) && hub.best(o) > Level::Off).map(|o| tool(hub, o, several)).collect()
 }
 
 /// The protocol version of a request. None: the older generation.
@@ -340,13 +358,45 @@ mod tests {
 
     #[test]
     fn a_read_only_server_never_asks_the_model_to_write() {
-        let h = hub(ONE, |o| o.read_only = true);
+        let h = hub(ONE, |o| o.access = Rights::same(Level::Read));
         assert!(!instructions(&h).contains("repeat the call"));
         for t in tools(&h) {
             let op = ops::find(t["name"].as_str().unwrap()).unwrap();
-            assert_eq!(t["description"].as_str().unwrap().contains("This server is read-only"), op.access != Access::Read, "{}", op.name);
+            assert_eq!(t["description"].as_str().unwrap().contains("The access is read-only"), op.access != Access::Read, "{}", op.name);
             assert_eq!((&t["annotations"]["readOnlyHint"], &t["annotations"]["destructiveHint"]), (&json!(true), &json!(false)));
         }
+    }
+
+    #[test]
+    fn a_tool_that_runs_every_operation_does_not_look_harmless() {
+        // A program asks the person by this hint, and these tools can delete too.
+        let h = hub(ONE, |_| ());
+        for name in ["horoshop_call", "horoshop_batch", "horoshop_call_api"] {
+            assert_eq!(tool(&h, ops::find(name).unwrap(), &[])["annotations"]["destructiveHint"], true, "{name}");
+        }
+    }
+
+    #[test]
+    fn the_model_sees_only_what_the_access_opens() {
+        let h = hub(r#"{"a":{"baseUrl":"https://a.ua","access":"read,orders:off,content:write"}}"#, |_| ());
+        let list = tools(&h);
+        let of = |name: &str| list.iter().find(|t| t["name"] == name);
+        assert!(of("horoshop_orders_get").is_none() && of("horoshop_cart_get").is_none(), "orders are closed");
+        assert!(of("horoshop_catalog_export").is_some() && of("horoshop_admin_list").is_some());
+        let plan_only = |name: &str| of(name).unwrap()["description"].as_str().unwrap().contains("only the plan works");
+        assert!(plan_only("horoshop_catalog_import") && !plan_only("horoshop_admin_page_create"));
+        // It can save a page, so a client must not take it for a harmless one.
+        assert_eq!(of("horoshop_admin_record_save").unwrap()["annotations"]["readOnlyHint"], false);
+        assert!(instructions(&h).contains("read,orders:off,content:write"));
+    }
+
+    #[test]
+    fn stores_with_different_access_are_named_one_by_one() {
+        let h = hub(r#"{"a":{"baseUrl":"https://a.ua","access":"read"},"b":{"baseUrl":"https://b.ua"}}"#, |_| ());
+        let text = instructions(&h);
+        assert!(text.contains("a = read; b = write"), "{text}");
+        let import = tools(&h).into_iter().find(|t| t["name"] == "horoshop_catalog_import").unwrap();
+        assert!(!import["description"].as_str().unwrap().contains("read-only"), "it works in the store b");
     }
 
     #[tokio::test]
