@@ -1,0 +1,17 @@
+name: Install guide
+
+# Runs the commands of docs/install.md in the real programs. By hand, before a release:
+# other programs change their commands often.
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  commands:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: cargo build --locked
+      - run: npm install -g @anthropic-ai/claude-code @openai/codex @google/gemini-cli @qwen-code/qwen-code opencode-ai cline @github/copilot
+      - run: scripts/check-install-guide.sh target/debug/horoshop-mcp

@@ -109,3 +109,9 @@ target/debug/horoshop-mcp raw API orders/get '{"limit":1}'  # the public API
 Each operation runs on a test store: a read, a dry run, a real write, a second read, and then the old value goes back. Read the old value before you write. Records that you create have `zz-mcp-<group>` in the title and are deleted at the end.
 
 `scripts/bench.py` measures the start, the list of tools and six reads.
+
+## How to release
+
+1. Set the version in `Cargo.toml`, run `cargo check`, and write in `CHANGELOG.md` under `## <version>` what changed.
+2. Run two workflows by hand. «Release» builds and checks every file and publishes nothing. «Install guide» runs the commands of `docs/install.md` in the real programs.
+3. `git tag v<version>`, then `git push origin v<version>`. The workflow «Release» publishes the files with the notes from the changelog.
