@@ -137,9 +137,34 @@ pub const ALL: &[Kind] = &[
     },
 ];
 
+/// Other usual names of a kind. A name with two meanings is not here.
+const ALSO: &[(&str, &str)] = &[
+    ("categories", "pages"),
+    ("category", "pages"),
+    ("blog", "blog_posts"),
+    ("posts", "blog_posts"),
+    ("news", "blog_posts"),
+    ("users", "customers"),
+    ("clients", "customers"),
+    ("comments", "reviews"),
+    ("certificates", "coupons"),
+    ("payments", "payment_methods"),
+    ("payment_types", "payment_methods"),
+    ("delivery", "delivery_methods"),
+    ("delivery_types", "delivery_methods"),
+    ("statuses", "order_statuses"),
+    ("icons", "stickers"),
+    ("webhooks", "webhook_subscribers"),
+    ("templates", "data_templates"),
+    ("product_templates", "data_templates"),
+    ("dictionaries", "attribute_lists"),
+    ("translations", "interface_translation"),
+];
+
 /// Finds a kind by its name or by its number.
 pub fn find(key: &str) -> Result<&'static Kind> {
-    let q = key.trim().to_lowercase();
+    let asked = key.trim().to_lowercase().replace([' ', '-'], "_");
+    let q = ALSO.iter().find(|(name, _)| *name == asked).map_or(asked.as_str(), |(_, slug)| slug);
     ALL.iter()
         .find(|k| k.slug == q)
         .or_else(|| q.parse::<u32>().ok().and_then(|n| ALL.iter().find(|k| k.handler == n)))
@@ -213,9 +238,19 @@ mod tests {
         assert_eq!(find("263").unwrap().slug, "coupons");
         assert_eq!(find("4").unwrap().slug, "pages");
         assert_eq!(find("h_news").unwrap().slug, "blog_posts");
+        assert_eq!((find("Blog posts").unwrap().slug, find("filter-presets").unwrap().slug), ("blog_posts", "filter_presets"));
         assert!(find("nothing").unwrap_err().hint.unwrap().contains("coupons"));
         let names: HashSet<&str> = ALL.iter().map(|k| k.slug).collect();
         assert_eq!(names.len(), ALL.len());
+    }
+
+    #[test]
+    fn a_usual_name_leads_to_its_kind() {
+        assert_eq!(find("categories").unwrap().slug, "pages");
+        for (name, slug) in ALSO {
+            assert_eq!(find(name).unwrap().slug, *slug);
+            assert!(ALL.iter().all(|k| k.slug != *name && k.table != *name), "{name} is already a name");
+        }
     }
 
     #[test]

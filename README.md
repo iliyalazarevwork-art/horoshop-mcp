@@ -19,15 +19,15 @@ A fast [MCP](https://modelcontextprotocol.io/) server for stores on [Horoshop](h
 | List of tools for the model | 121 KB | 315 KB |
 | The same in the `compact` set | 3 KB | no such set |
 
-Typical calls on a test store, in milliseconds:
+Typical calls on a test store, in milliseconds (the median of five runs):
 
 | Call | First | Next |
 |---|---:|---:|
-| 20 orders | 330 | 200 |
-| 50 products | 250 | 240 |
-| A category page with its SEO fields | 195 | 175 |
-| A list of the admin panel | 120 | 95 |
-| Sales for a month with a comparison | 340 | 340 |
+| 20 orders | 300 | 190 |
+| 50 products | 320 | 300 |
+| A category page with its SEO fields | 230 | 145 |
+| A list of the admin panel | 105 | 120 |
+| Sales for a month with a comparison | 255 | 120 |
 
 Almost all of this time is the answer of the store. Measure it yourself: `python3 scripts/bench.py "mine=horoshop-mcp"`.
 
