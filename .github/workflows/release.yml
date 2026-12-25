@@ -113,11 +113,11 @@ jobs:
       - name: Both kinds of Mac have their program
         if: runner.os == 'macOS'
         run: for a in arm64 x86_64; do arch -$a "$PROGRAM" --version; done
-      - name: The extension of Claude Desktop starts and answers
+      - name: The extension starts as in Claude Desktop
         if: runner.os != 'Linux'
         run: |
-          npx -y @anthropic-ai/mcpb@2.1.2 unpack files/horoshop-mcp.mcpb extension
-          echo "$HELLO" | extension/server/horoshop-mcp | grep -o '"serverInfo":{[^}]*}'
+          npm install --no-save --ignore-scripts @anthropic-ai/mcpb@2.1.2
+          node packaging/claude-desktop/check.mjs files/horoshop-mcp.mcpb
 
   publish:
     if: github.ref_type == 'tag'
