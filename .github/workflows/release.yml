@@ -33,10 +33,9 @@ jobs:
         run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
       - name: Build
         run: |
-          for target in ${{ matrix.targets }}; do
-            rustup toolchain install stable --profile minimal --target "$target"
-            cargo build --release --locked --target "$target"
-          done
+          targets="$(printf -- '--target %s ' ${{ matrix.targets }})"
+          rustup toolchain install stable --profile minimal $targets
+          cargo build --release --locked $targets
       - name: Pack
         run: |
           mkdir horoshop-mcp
