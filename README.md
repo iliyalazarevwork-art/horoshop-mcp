@@ -40,7 +40,7 @@ Why it is fast:
 
 ## Install
 
-Build it with [Rust](https://rustup.rs/). It takes one or two minutes:
+Build it with [Rust](https://rustup.rs/). It takes about three minutes:
 
 ```bash
 cargo install --locked --git https://github.com/iliyalazarevwork-art/horoshop-mcp
@@ -58,7 +58,7 @@ test https://myshop.com.ua
   ✅ Admin panel 194 ms, role owner
 ```
 
-The password goes into `~/.config/horoshop-mcp/stores.json`. Only your user can read this file. The password does not go to the model.
+The password goes into `~/.config/horoshop-mcp/stores.json` (on Windows `%APPDATA%\horoshop-mcp\stores.json`). Only your user can read this file. The password does not go to the model.
 
 If the public API answers «Api module is not available», ask the support of Horoshop to turn it on. The operations of the admin panel work without it.
 

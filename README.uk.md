@@ -40,7 +40,7 @@
 
 ## Встановлення
 
-Зберіть програму через [Rust](https://rustup.rs/). Це одна-дві хвилини:
+Зберіть програму через [Rust](https://rustup.rs/). Це близько трьох хвилин:
 
 ```bash
 cargo install --locked --git https://github.com/iliyalazarevwork-art/horoshop-mcp
@@ -58,7 +58,7 @@ test https://myshop.com.ua
   ✅ Admin panel 194 ms, role owner
 ```
 
-Пароль зберігається у файлі `~/.config/horoshop-mcp/stores.json`. Прочитати його може лише ваш користувач. Модель пароля не бачить.
+Пароль зберігається у файлі `~/.config/horoshop-mcp/stores.json` (у Windows `%APPDATA%\horoshop-mcp\stores.json`). Прочитати його може лише ваш користувач. Модель пароля не бачить.
 
 Якщо публічний API відповідає «Api module is not available», попросіть підтримку Хорошопу його ввімкнути. Операції адмінки працюють і без нього.
 
