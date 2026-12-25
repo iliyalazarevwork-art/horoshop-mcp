@@ -666,13 +666,13 @@ Group `design`. Access: `design`.
 
 ### horoshop_admin_design_history
 
-*Reads.* The last changes of the design settings with their ids and dates.
+*Reads.* The last changes of the design settings with their ids and dates. canTakeBack: horoshop_admin_design_rollback can return the values from before this change.
 
 - `limit`: `int`. Default 20
 
 ### horoshop_admin_design_rollback
 
-*Writes.* Takes one change of the design back by its id from horoshop_admin_design_history. The same call again gives it back.
+*Writes.* Returns the values that the design had before one change of horoshop_admin_design_set. Give its changeId. The banners stay as they are. To do the change again, take the new changeId back.
 
 - `id` (required): `int`. Id of the change
 

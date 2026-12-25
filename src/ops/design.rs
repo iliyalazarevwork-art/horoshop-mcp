@@ -2,12 +2,15 @@
 
 use super::records::{is_secret, masked};
 use super::{Ctx, Op};
-use crate::admin::theme::{Styles, at, check_css, diff};
+use crate::admin::theme::{Change, Styles, at, check_css, diff, old_values};
+use crate::config::write_private;
 use crate::error::{Error, Kind, Result, bad_args, needs_confirm, not_found, rejected};
+use crate::html;
 use crate::op;
 use crate::output::short;
 use crate::schema::{Args, DRY, T, opt, req};
 use serde_json::{Map, Value, json};
+use std::path::PathBuf;
 
 const GROUP: &str = "design";
 /// This part holds the keys of payment systems and has nothing to do with the look.
@@ -29,10 +32,10 @@ pub const OPS: &[Op] = &[
             req("section", T::Str, "Section or a deeper path: common.style"), req("patch", T::Map, "Only what changes: {\"button\":{\"color\":\"#fff\"}}"),
             opt("recompile", T::Bool, "true: build the styles one more time after the save"), DRY,
         ], set),
-    op!(Read "horoshop_admin_design_history", "Changes of the design", "The last changes of the design settings with their ids and dates.",
+    op!(Read "horoshop_admin_design_history", "Changes of the design", "The last changes of the design settings with their ids and dates. canTakeBack: horoshop_admin_design_rollback can return the values from before this change.",
         "історія дизайну история дизайна зміни изменения відкат", [opt("limit", T::Int, "Default 20")], history),
     op!(Write "horoshop_admin_design_rollback", "Take a design change back",
-        "Takes one change of the design back by its id from horoshop_admin_design_history. The same call again gives it back.",
+        "Returns the values that the design had before one change of horoshop_admin_design_set. Give its changeId. The banners stay as they are. To do the change again, take the new changeId back.",
         "відкат дизайну откат дизайна повернути вернуть як було", [req("id", T::Int, "Id of the change"), DRY], rollback),
     op!(Read "horoshop_admin_css_get", "Read the store's own CSS",
         "The CSS that the owner added, for computers and for phones. available:false means that this store or this login has no CSS editor: the CSS is not known, not empty.",
@@ -105,11 +108,8 @@ async fn set(c: &Ctx, a: &Args) -> Result<Value> {
         return Err(bad_args(format!("«{section}» is a value, not a group")).hint("Give the group above it as section and the name of the value in patch"));
     }
     let mut changes = Vec::new();
-    diff(group, &patch, section, &mut changes);
-    let name = |p: &str| p.rsplit('.').next().unwrap_or("").to_string();
-    let rows: Vec<Value> =
-        changes.iter().map(|(p, was, new)| json!({ "path": p, "from": shown(&safe(&name(p), was)), "to": shown(&safe(&name(p), new)) })).collect();
-    let mut out = json!({ "changes": rows });
+    diff(group, &patch, section, false, &mut changes);
+    let mut out = json!({ "changes": rows(&changes) });
     let new: Vec<&str> = changes.iter().filter(|(_, was, _)| was.is_null()).map(|(p, ..)| p.as_str()).collect();
     if !new.is_empty() {
         out["newSettings"] = json!(new);
@@ -122,72 +122,85 @@ async fn set(c: &Ctx, a: &Args) -> Result<Value> {
     if changes.is_empty() {
         return Ok(out);
     }
-    let list: Vec<(String, Value)> = changes.iter().map(|(p, _, v)| (p.clone(), v.clone())).collect();
-    c.admin().design_put(&list).await?;
+    let list = changes.iter().map(|(p, _, v)| (p.clone(), v.clone())).collect();
+    save(c, &before, list, &changes, &mut out).await?;
     if a.flag("recompile") {
         c.admin().build_styles("ajax").await?;
-    }
-    let after = c.admin().design().await?;
-    let lost: Vec<&str> = changes.iter().filter(|(p, _, v)| at(&after, p).ok() != Some(v)).map(|(p, ..)| p.as_str()).collect();
-    if !lost.is_empty() {
-        return Err(Error::new(Kind::NotSaved, format!("The store did not keep: {}", lost.join(", "))).details(out));
-    }
-    out["saved"] = json!(true);
-    if let Ok((items, _)) = c.admin().design_history(1).await {
-        out["changeId"] = items.first().map(|i| i["id"].clone()).unwrap_or_default();
     }
     Ok(out)
 }
 
-fn entry(i: &Value) -> Value {
-    let mut v = json!({ "id": i["id"], "date": i["createdAt"], "about": i["description"] });
-    for (key, name) in [("isRolledBack", "takenBack"), ("isLocked", "locked")] {
-        if i[key] == json!(true) {
-            v[name] = json!(true);
-        }
+/// Writes the values, checks them and keeps the old ones on this computer, so that the change can be taken back.
+async fn save(c: &Ctx, before: &Value, list: Vec<(String, Value)>, changes: &[Change], out: &mut Value) -> Result<()> {
+    let newest = |items: &[Value]| items.first().and_then(|i| i["id"].as_i64()).unwrap_or(0);
+    let last = newest(&c.admin().design_history(1).await?.0);
+    c.admin().design_put(&list).await?;
+    let (after, (items, _)) = tokio::try_join!(c.admin().design(), c.admin().design_history(5))?;
+    let lost: Vec<&str> = list.iter().filter(|(p, v)| at(&after, p).ok() != Some(v)).map(|(p, _)| p.as_str()).collect();
+    if !lost.is_empty() {
+        return Err(Error::new(Kind::NotSaved, format!("The store did not keep: {}", lost.join(", "))).details(out.clone()));
     }
-    v
+    out["saved"] = json!(true);
+    // Another person can save the design at the same time: the first new change is ours.
+    let Some(id) = items.iter().filter_map(|i| i["id"].as_i64()).filter(|id| *id > last).min() else { return Ok(()) };
+    let paths: Vec<&str> = changes.iter().map(|(p, ..)| p.as_str()).collect();
+    match write_private(&copy_file(c, id), Value::Object(old_values(before, &paths)).to_string().as_bytes()) {
+        Ok(()) => out["changeId"] = json!(id),
+        Err(e) => out["notKept"] = json!(format!("The old values are not on this computer, so the change cannot be taken back: {e}")),
+    }
+    Ok(())
+}
+
+/// The values from before one change of the design.
+fn copy_file(c: &Ctx, id: i64) -> PathBuf {
+    c.store().dir.join("design").join(format!("{id}.json"))
+}
+
+fn rows(changes: &[Change]) -> Vec<Value> {
+    let name = |p: &str| p.rsplit('.').next().unwrap_or("").to_string();
+    changes.iter().map(|(p, was, new)| json!({ "path": p, "from": shown(&safe(&name(p), was)), "to": shown(&safe(&name(p), new)) })).collect()
 }
 
 async fn history(c: &Ctx, a: &Args) -> Result<Value> {
     let limit = a.int("limit").unwrap_or(HISTORY).clamp(1, 100) as usize;
     let (items, total) = c.admin().design_history(limit).await?;
+    let entry = |i: &Value| {
+        let mut v = json!({ "id": i["id"], "date": i["createdAt"], "about": html::text(i["description"].as_str().unwrap_or("")) });
+        if i["id"].as_i64().is_some_and(|id| copy_file(c, id).exists()) {
+            v["canTakeBack"] = json!(true);
+        }
+        if i["isRolledBack"] == json!(true) {
+            v["takenBackInPanel"] = json!(true);
+        }
+        v
+    };
     Ok(json!({ "total": total, "changes": items.iter().take(limit).map(entry).collect::<Vec<_>>() }))
 }
 
 async fn rollback(c: &Ctx, a: &Args) -> Result<Value> {
     let id = a.int("id").unwrap_or(0);
-    let find = |items: &[Value]| items.iter().find(|i| i["id"].as_i64() == Some(id)).cloned();
-    let (items, _) = c.admin().design_history(100).await?;
-    let was = find(&items).ok_or_else(|| not_found(format!("The last 100 changes have no id {id}")).hint("horoshop_admin_design_history"))?;
-    if was["isLocked"] == json!(true) {
-        return Err(rejected(format!("The store does not take the change {id} back: it is locked")).hint("Change the values with horoshop_admin_design_set"));
+    let copy = std::fs::read(copy_file(c, id)).ok().and_then(|b| serde_json::from_slice::<Map<String, Value>>(&b).ok());
+    let old = copy.ok_or_else(|| {
+        not_found(format!("This computer has no values from before the change {id}")).hint(
+            "Only a change of horoshop_admin_design_set can be taken back here: use its changeId. Or write the old values with horoshop_admin_design_set. \
+             The design editor of the panel can take back every change, but it switches the banners of the store off and puts empty ones in their place",
+        )
+    })?;
+    let before = c.admin().design().await?;
+    let mut changes = Vec::new();
+    for (path, value) in &old {
+        diff(at(&before, path).unwrap_or(&Value::Null), value, path, true, &mut changes);
     }
-    let mut out = json!({ "change": entry(&was) });
+    let mut out = json!({ "takesBack": id, "changes": rows(&changes) });
     if a.dry() {
         out["dryRun"] = json!(true);
         return Ok(out);
     }
-    let before = c.admin().design().await?;
-    c.admin().design_undo(id).await?;
-    let (after, now) = tokio::try_join!(c.admin().design(), c.admin().design_history(100))?;
-    let mut changes = Vec::new();
-    for (k, v) in after.as_object().into_iter().flatten().filter(|(k, _)| *k != HIDDEN) {
-        diff(&before[k], v, k, &mut changes);
-    }
-    let name = |p: &str| p.rsplit('.').next().unwrap_or("").to_string();
-    out["changes"] = json!(
-        changes
-            .iter()
-            .take(50)
-            .map(|(p, was, new)| json!({ "path": p, "from": shown(&safe(&name(p), was)), "to": shown(&safe(&name(p), new)) }))
-            .collect::<Vec<_>>()
-    );
-    out["change"] = find(&now.0).as_ref().map(entry).unwrap_or_default();
     if changes.is_empty() {
-        return Err(Error::new(Kind::NotSaved, "The store answered OK, but the design is the same").details(out));
+        out["note"] = json!("The design already has these values");
+        return Ok(out);
     }
-    out["saved"] = json!(true);
+    save(c, &before, old.into_iter().collect(), &changes, &mut out).await?;
     Ok(out)
 }
 

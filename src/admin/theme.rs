@@ -5,9 +5,11 @@ use crate::error::{Error, Kind, Result, not_found, rejected, unexpected};
 use crate::html;
 use crate::net::Req;
 use reqwest::Method;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 const DESIGN: &str = "/core-api/admin/app-json";
+/// Only to read. A PUT here takes a change back, but the store then switches its banners off
+/// and puts empty ones in their place.
 const HISTORY: &str = "/core-api/admin/app-json-log";
 const EDITOR: &str = "/adminLegacy/utils/edit-client-styles.php";
 const BUILD: &str = "/out/utils/scss/";
@@ -52,11 +54,6 @@ impl Admin {
         let v = self.core(Req::get_json(format!("{HISTORY}/list?page=1&perPage={limit}"))).await?;
         let items = v["items"].as_array().cloned().ok_or_else(|| unexpected("The panel gave no history of the design"))?;
         Ok((items, v["metadata"]["totalEntities"].as_u64().unwrap_or(0)))
-    }
-
-    /// Takes one change of the history back, or gives it again.
-    pub async fn design_undo(&self, id: i64) -> Result<()> {
-        self.core(Req::json(Method::PUT, HISTORY, &json!({ "logId": id }))).await.map(|_| ())
     }
 
     /// None: the store has no editor of CSS, so its CSS is not known.
@@ -120,18 +117,43 @@ pub fn at<'a>(design: &'a Value, path: &str) -> Result<&'a Value> {
     Ok(v)
 }
 
+/// One changed setting: its path, the old value and the new one.
+pub type Change = (String, Value, Value);
+
 /// Goes through the patch: groups are merged, values and lists are replaced.
-/// Gives the changed paths with the old and the new value.
-pub fn diff(now: &Value, patch: &Value, path: &str, out: &mut Vec<(String, Value, Value)>) {
+/// `whole`: the patch is the complete group, so a value that it does not have goes away.
+pub fn diff(now: &Value, patch: &Value, path: &str, whole: bool, out: &mut Vec<Change>) {
     match (now, patch) {
         (Value::Object(old), Value::Object(new)) => {
             for (k, v) in new {
-                diff(old.get(k).unwrap_or(&Value::Null), v, &format!("{path}.{k}"), out);
+                diff(old.get(k).unwrap_or(&Value::Null), v, &format!("{path}.{k}"), whole, out);
+            }
+            for (k, v) in old.iter().filter(|(k, _)| whole && !new.contains_key(*k)) {
+                out.push((format!("{path}.{k}"), v.clone(), Value::Null));
             }
         }
         (a, b) if a == b => {}
         (a, b) => out.push((path.to_string(), a.clone(), b.clone())),
     }
+}
+
+/// What to write to get the old values of these paths back. A value that was not there goes
+/// with the group above it: the store writes values, it does not remove them.
+pub fn old_values(before: &Value, changed: &[&str]) -> Map<String, Value> {
+    let mut out = Map::new();
+    for path in changed {
+        let mut p = *path;
+        while at(before, p).is_err() {
+            let Some((up, _)) = p.rsplit_once('.') else { break };
+            p = up;
+        }
+        if let Ok(v) = at(before, p) {
+            out.insert(p.into(), v.clone());
+        }
+    }
+    let all: Vec<String> = out.keys().cloned().collect();
+    out.retain(|p, _| !all.iter().any(|group| p.strip_prefix(group.as_str()).is_some_and(|rest| rest.starts_with('.'))));
+    out
 }
 
 /// Looks for a broken CSS before it breaks the store: brackets, quotes and comments.
@@ -195,13 +217,27 @@ mod tests {
     fn a_patch_becomes_changed_paths() {
         let now = json!({ "style": { "background": "#fff", "text": { "main": "#000" } }, "list": [1, 2] });
         let mut out = Vec::new();
-        diff(&now, &json!({ "style": { "background": "#111", "text": { "main": "#000" } }, "list": [1], "new": { "a": 1 } }), "common", &mut out);
+        diff(&now, &json!({ "style": { "background": "#111", "text": { "main": "#000" } }, "list": [1], "new": { "a": 1 } }), "common", false, &mut out);
         let paths: Vec<(&str, &Value)> = out.iter().map(|(p, _, v)| (p.as_str(), v)).collect();
         assert_eq!(paths, [("common.style.background", &json!("#111")), ("common.list", &json!([1])), ("common.new", &json!({ "a": 1 }))]);
+        // The complete old group also says what goes away.
+        let mut back = Vec::new();
+        diff(&json!({ "a": 1, "b": 2 }), &json!({ "a": 1 }), "x", true, &mut back);
+        assert_eq!(back, [("x.b".to_string(), json!(2), Value::Null)]);
         let v = json!({ "common": now });
         assert_eq!(at(&v, "common.style.text.main").unwrap(), "#000");
         assert_eq!(at(&v, "common.list.1").unwrap(), 2);
         assert!(at(&v, "common.styles").unwrap_err().hint.unwrap().contains("style, list"));
+    }
+
+    #[test]
+    fn the_old_values_bring_the_design_back() {
+        let before = json!({ "header": { "fixed": true, "style": { "color": "#000" } }, "x": { "list": [1] } });
+        let old = old_values(&before, &["header.style.color", "x.list"]);
+        assert_eq!(json!(old), json!({ "header.style.color": "#000", "x.list": [1] }));
+        // A new setting can only go away with its group, and the group already holds the rest.
+        let old = old_values(&before, &["header.style.color", "header.style.new.deep", "header.fixed"]);
+        assert_eq!(json!(old), json!({ "header.style": { "color": "#000" }, "header.fixed": true }));
     }
 
     #[test]
