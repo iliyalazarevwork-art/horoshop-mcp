@@ -164,7 +164,9 @@ async fn export(c: &Ctx, a: &Args) -> Result<Value> {
     let offset = a.int("offset").unwrap_or(0).max(0);
     let mut list = products(c, p, offset, limit).await?;
     list.iter_mut().for_each(tidy);
-    if !included.is_empty() {
+    if included.is_empty() {
+        c.lean(&mut list);
+    } else {
         // The store adds a dozen empty fields that nobody asked for.
         for p in list.iter_mut().filter_map(Value::as_object_mut) {
             p.retain(|k, _| k == "article" || included.iter().any(|f| f == k));
@@ -195,9 +197,10 @@ async fn get_product(c: &Ctx, a: &Args) -> Result<Value> {
         return Err(not_found(format!("There is no product with the article «{article}»"))
             .hint("The article for buyers can differ from the inner one. Search: horoshop_admin_list with entity products and search"));
     }
-    let mut p = list.swap_remove(0);
-    tidy(&mut p);
-    Ok(p)
+    list.truncate(1);
+    list.iter_mut().for_each(tidy);
+    c.lean(&mut list);
+    Ok(list.swap_remove(0))
 }
 
 /// One characteristic comes in four shapes. Here it is a text, or a text for each

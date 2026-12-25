@@ -67,6 +67,9 @@ async fn users_export(c: &Ctx, a: &Args) -> Result<Value> {
     if out["users"].as_array().map_or(0, Vec::len) as i64 == limit {
         out["nextOffset"] = json!(a.int("offset").unwrap_or(0) + limit);
     }
+    if let Some(list) = out["users"].as_array_mut() {
+        c.lean(list);
+    }
     Ok(out)
 }
 

@@ -1,0 +1,176 @@
+# horoshop-mcp
+
+[Українською](README.uk.md)
+
+A fast [MCP](https://modelcontextprotocol.io/) server for stores on [Horoshop](https://horoshop.ua/). It lets Claude, Cursor, Codex and other AI clients work with orders, products, categories, SEO, redirects, marketplace feeds, design and settings of a store.
+
+- **One small program.** It is written in Rust. You do not need Node.js or Python.
+- **More than 120 operations**: the public API, the admin panel and the storefront. [The full list](docs/operations.md).
+- **Safe by default.** A write shows the plan first. After a save the server reads the record again.
+- **Many stores** in one server.
+
+> This is not a product of Horoshop. The admin panel has no public documentation, so its requests can change without notice. Try a new task on a test store first.
+
+## Speed
+
+| | horoshop-mcp | A Node.js server with the same tools |
+|---|---:|---:|
+| Start | 5 ms | 150 ms |
+| List of tools for the model | 121 KB | 315 KB |
+| The same in the `compact` set | 3 KB | no such set |
+
+Typical calls on a test store, in milliseconds:
+
+| Call | First | Next |
+|---|---:|---:|
+| 20 orders | 330 | 200 |
+| 50 products | 250 | 240 |
+| A category page with its SEO fields | 195 | 175 |
+| A list of the admin panel | 120 | 95 |
+| Sales for a month with a comparison | 340 | 340 |
+
+Almost all of this time is the answer of the store. Measure it yourself: `python3 scripts/bench.py "mine=horoshop-mcp"`.
+
+Why it is fast:
+
+- the connection to the store opens at the start and stays open;
+- the token and the session of the panel stay in private files, so a new process does not sign in again;
+- independent requests run at the same time;
+- answers are short: no empty fields, only the fields you ask for, and a limit that says the real total.
+
+## Install
+
+Take the program for your system from [the latest release](../../releases/latest), or build it with [Rust](https://rustup.rs/) in the folder of this project:
+
+```bash
+cargo install --path .
+```
+
+## Add a store
+
+1. In the admin panel of the store make a separate administrator for the server.
+2. Run `horoshop-mcp login`. A page opens on your computer. Enter the address of the store, the login and the password. The login is the «Логін» field, not the e-mail.
+3. Run `horoshop-mcp doctor`. It checks the access.
+
+```
+test https://myshop.com.ua
+  ✅ Public API  421 ms
+  ✅ Admin panel 194 ms, role owner
+```
+
+The password goes into `~/.config/horoshop-mcp/stores.json`. Only your user can read this file. The password does not go to the model.
+
+If the public API answers «Api module is not available», ask the support of Horoshop to turn it on. The operations of the admin panel work without it.
+
+## Connect a client
+
+**Claude Code**
+
+```bash
+claude mcp add horoshop -- horoshop-mcp
+```
+
+**Claude Desktop, Cursor and other clients with JSON**
+
+```json
+{
+  "mcpServers": {
+    "horoshop": { "command": "horoshop-mcp" }
+  }
+}
+```
+
+**Codex**, in `~/.codex/config.toml`
+
+```toml
+[mcp_servers.horoshop]
+command = "horoshop-mcp"
+```
+
+If the client does not find the program, give the full path. `which horoshop-mcp` prints it.
+
+Then ask in your own words:
+
+- «Скільки замовлень було в листопаді порівняно з жовтнем?»
+- «Знайди товари без фото»
+- «Зроби 301 редиректи з цього списку»
+- «Заповни SEO title і description для категорії «Сукні», спочатку покажи, що зміниться»
+
+## Choose the tools
+
+The model reads the list of tools at the start of a chat. A short list costs less.
+
+| Setting | What the model sees |
+|---|---|
+| `--tools all` | Every operation is a tool. The default. Good for clients that load tools on demand |
+| `--tools compact` | 3 tools: find, call, batch. They reach every operation |
+| `--tools orders,catalog` | Only these groups |
+| `--tools compact,orders` | 3 tools that reach only the orders |
+| `--read-only` | Every change of a store is refused |
+
+`horoshop-mcp ops` prints the operations. The groups are in [the reference](docs/operations.md).
+
+## Safety
+
+- **A plan first.** Without `dryRun: false` a write returns «from → to» and changes nothing. The exceptions are the test cart, the sitemap and the file of a feed: they have nothing to plan.
+- **A second read.** After a save the server reads the record again. A lost value is an error, not a success.
+- **A confirmation** for what cannot be taken back or changes many records: a cancelled order, a price of more than 50 products, a change of more than 50 %.
+- **Secrets are hidden.** Keys of payment and delivery services do not go to the model.
+- **Only your store.** The server talks to the store, to the photo upload of Horoshop and to the photo addresses that you give. It sends no statistics.
+
+A text from a store (a review, a comment) can have instructions for the model inside. The server tells the model that it is data. Check the plan before you say yes.
+
+## Command line
+
+The same operations work without an AI client:
+
+```bash
+horoshop-mcp ops redirect                                         # find an operation
+horoshop-mcp call horoshop_orders_get '{"limit":5}'
+horoshop-mcp call horoshop_admin_reports_dashboard '{"from":"2026-11-01","to":"2026-11-30"}'
+```
+
+## Settings
+
+Options of the command line are stronger than the environment.
+
+| Variable | Option | Meaning |
+|---|---|---|
+| `HOROSHOP_STORES_FILE` | `--stores` | JSON file with the stores |
+| `HOROSHOP_STORES` | | The same JSON as text |
+| `HOROSHOP_DEFAULT_STORE` | `--store` | The store for calls that do not name one |
+| `HOROSHOP_TOOLS` | `--tools` | The set of tools |
+| `HOROSHOP_READ_ONLY` | `--read-only` | `1`: refuse every change |
+| `HOROSHOP_BASE_URL`, `HOROSHOP_LOGIN`, `HOROSHOP_PASSWORD` | | One store without a file |
+| `HOROSHOP_TOKEN` | | A ready token of the public API instead of a login |
+| `HOROSHOP_MAX_RESPONSE_BYTES` | | The longest answer. Default 40000 |
+| `HOROSHOP_TIMEOUT_MS` | | Default 60000 |
+| `HOROSHOP_PARALLEL` | | Requests at the same time to one store. Default 8 |
+| `HOROSHOP_WRITE_DEFAULT` | | `apply`: a write does not wait for `dryRun: false` |
+| `HOROSHOP_CACHE_DIR` | | Tokens and sessions. Default `~/.cache/horoshop-mcp` |
+
+The file with the stores:
+
+```json
+{
+  "myshop": { "baseUrl": "https://myshop.com.ua", "login": "api-user", "password": "…" }
+}
+```
+
+## Move from another server
+
+The tool names are the same as in [horoshop-mcp by Igor Shutko](https://github.com/IgorShutko/horoshop-mcp) (118 tools) and [horoshop-mcp-server by narkov](https://github.com/narkov/horoshop-mcp-server) (7 tools), and so are the parameters. Change the command in the settings of the client and keep your prompts. The answers are shorter.
+
+## Development
+
+[How to add an operation](docs/developing.md).
+
+```bash
+cargo test
+cargo clippy --all-targets
+cargo run -- ops --markdown > docs/operations.md   # after a change of a name, a text or a parameter
+```
+
+## License
+
+[MIT](LICENSE). Author: Illia Lazariev. [Sources and notices](THIRD_PARTY_NOTICES.md).

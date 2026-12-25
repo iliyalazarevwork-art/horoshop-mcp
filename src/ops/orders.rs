@@ -78,6 +78,9 @@ async fn orders_get(c: &Ctx, a: &Args) -> Result<Value> {
     if out["orders"].as_array().map_or(0, Vec::len) as i64 == limit {
         out["nextOffset"] = json!(a.int("offset").unwrap_or(0) + limit);
     }
+    if let Some(list) = out["orders"].as_array_mut() {
+        c.lean(list);
+    }
     Ok(out)
 }
 
@@ -92,10 +95,11 @@ async fn by_number(c: &Ctx, ids: &[i64]) -> Result<HashMap<i64, Value>> {
 
 async fn get_order(c: &Ctx, a: &Args) -> Result<Value> {
     let id = a.int("order_id").unwrap_or(0);
-    by_number(c, &[id])
-        .await?
-        .remove(&id)
-        .ok_or_else(|| not_found(format!("There is no order {id}")).hint("order_id is the order number, not the record id of the admin panel"))
+    let Some(mut order) = by_number(c, &[id]).await?.remove(&id) else {
+        return Err(not_found(format!("There is no order {id}")).hint("order_id is the order number, not the record id of the admin panel"));
+    };
+    c.lean(std::slice::from_mut(&mut order));
+    Ok(order)
 }
 
 async fn update_status(c: &Ctx, a: &Args) -> Result<Value> {

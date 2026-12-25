@@ -167,12 +167,13 @@ impl Hub {
         if op.has_dry_run() && !args.has("dryRun") {
             args.0.insert("dryRun".into(), json!(op.dry_by_default() && !self.options.apply_by_default));
         }
-        let writes = op.access != Access::Read && !(op.has_dry_run() && args.dry());
+        // A call and a batch only start other operations, and each of those comes through here.
+        let writes = op.group != META && op.access != Access::Read && !(op.has_dry_run() && args.dry());
         if writes && self.options.read_only {
             return Err(Error::new(Kind::BadArgs, "This server is read-only (HOROSHOP_READ_ONLY)").hint("A call with dryRun:true shows the plan"));
         }
         let store = if matches!(op.group, META | "setup") { None } else { Some(self.store(common.store.as_deref())?) };
-        let ctx = Ctx { store, hub: self.clone() };
+        let ctx = Ctx { store, hub: self.clone(), picked: !common.pick.is_empty() };
         let value = (op.run)(&ctx, &args).await?;
         let value = if common.pick.is_empty() { value } else { output::pick(&value, &common.pick) };
         Ok(Answer { value, allow_large: common.allow_large })
@@ -239,5 +240,18 @@ pub mod tests {
         let args = json!({"store":"a","orders":[{"order_id":1,"status":2}],"dryRun":false});
         let e = h.call("orders_update", args.as_object().unwrap().clone()).await.unwrap_err();
         assert!(e.message.contains("read-only"), "{e}");
+    }
+
+    #[tokio::test]
+    async fn a_read_only_server_still_reads_through_a_call_and_a_batch() {
+        let h = hub(TWO, |o| (o.read_only, o.tools) = (true, "compact".into()));
+        let run = async |name: &str, args: Value| h.call(name, args.as_object().unwrap().clone()).await;
+        let read = json!({"op":"horoshop_list_stores"});
+        let write = json!({"op":"horoshop_orders_update","args":{"store":"a","orders":[{"order_id":1,"status":2}],"dryRun":false}});
+
+        assert!(run("horoshop_call", read.clone()).await.unwrap().value.to_string().contains("https://a.ua"));
+        assert!(run("horoshop_call", write.clone()).await.unwrap_err().message.contains("read-only"));
+        let both = run("horoshop_batch", json!({"calls":[read, write]})).await.unwrap().value.to_string();
+        assert!(both.contains("https://a.ua") && both.contains("read-only"), "{both}");
     }
 }

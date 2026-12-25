@@ -6,6 +6,7 @@
 use crate::admin::Admin;
 use crate::error::Result;
 use crate::hub::Hub;
+use crate::output;
 use crate::schema::{Args, DRY, Param, object_schema, signature};
 use crate::store::Store;
 use futures_util::future::BoxFuture;
@@ -70,6 +71,8 @@ pub struct Ctx {
     /// Only the operations of the group `meta` can run without a store.
     pub store: Option<Arc<Store>>,
     pub hub: Arc<Hub>,
+    /// The caller named the fields of the answer.
+    pub picked: bool,
 }
 
 impl Ctx {
@@ -79,6 +82,14 @@ impl Ctx {
 
     pub fn admin(&self) -> &Admin {
         &self.store().admin
+    }
+
+    /// Takes the empty fields out of the records: a third of a product says nothing.
+    /// When the caller named the fields, an empty one is an answer too.
+    pub fn lean(&self, records: &mut [Value]) {
+        if !self.picked {
+            records.iter_mut().for_each(output::drop_empty);
+        }
     }
 
     /// Calls a function of the public API and gives its `response`.

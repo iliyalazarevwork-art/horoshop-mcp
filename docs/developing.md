@@ -68,33 +68,44 @@ Parameter types: `T::Str, Int, Num, Bool, Id, Any, Map, Enum(&["a"]), IntEnum(&[
 | `/_widget/…` | `c.admin().widget(path, &fields, repeat)`; `repeat: true` only when a second request does no harm (update, delete, read), never for create |
 | CSRF header | `Req::post_form(path, &f).header("x-csrf-token", c.admin().csrf().await?)` |
 | Before `/priceListImport/*` and `/marketplace-integration/*` | `c.admin().warm_up().await?` |
-| HTML | `html::tags(src)`, `html::inner(src, &tag)`, `html::text(html)`, `html::by_id`, `html::js_string(src, "NAME")`, `html::js_block(src, "const json =")` |
+| HTML | `html::tags(src)`, `html::inner(src, &tag)`, `html::text(html)`, `html::js_string(src, "NAME")` |
+| Short answers | `c.lean(&mut records)` drops the empty fields when the caller did not name the fields |
 | Rare facts | `c.store().memo.fact("key", DAY, async { … }).await?` keeps an answer on the disk |
 | Errors | `bad_args`, `not_found`, `rejected`, `unexpected`, `needs_confirm`, each with `.hint("what to do")` |
 | Secrets | `records::is_secret(name)`, `records::masked(value)` |
 
 ## Rules
 
-1. **Every parameter of the reference tool stays**: same tool name, same parameter names, same meaning. You may add parameters. You may drop `verbose` only when it has nothing to do.
+1. **A tool of another server keeps its contract** (THIRD_PARTY_NOTICES.md): same tool name, same parameter names, same meaning. You may add parameters. You may drop `verbose` only when it has nothing to do.
 2. **A write tells the truth.** A dry run shows «from → to». After a real write the code reads the data again and compares. A lost value is an error or `notSaved`, never a silent success. When the data cannot be read again, say so in the answer.
 3. **Fast.** Independent requests run together: `tokio::join!`, `futures_util::future::join_all`. No sleep without a reason. No request «just in case». Read only what the answer needs.
 4. **Short.** An answer has what the model asked for, not a report about how the panel works. No long notes. A warning is one sentence. Lists have a `limit` and a `total`.
 5. **Texts are English, simple and short.** `about`: up to 300 characters, facts that change the call. Parameters: a few words. Values of the panel (labels) stay in Ukrainian. No dates, no versions, no numbers from measurements.
-6. **Code**: English, small functions, guard clauses first, no `unwrap()` outside tests, no `unsafe`, no new dependencies, no copy of a helper. Comments say why, not what. Lines up to 180 characters.
-7. **Do not copy text or code of the reference.** Read it for facts about the panel: addresses, field names, traps. Write your own.
+6. **Code**: English, small functions, guard clauses first, no `unwrap()` outside tests, no `unsafe`, no new dependencies, no copy of a helper. Comments say why, not what. `cargo fmt` sets the form.
+7. **Do not copy text or code of another server.** Read it for facts about the panel: addresses, field names, traps. Write your own.
 8. Pure parts (parsers, plans, checks) have unit tests on small samples in the same file. A test checks what a person gets.
-9. Ids, prices, statuses: check what the panel really gives, on the test store. The reference can be wrong or old.
+9. Ids, prices, statuses: check what the panel really gives, on a test store. Notes of other people can be wrong or old.
 
 ## Check
 
 ```bash
-/path/to/scratchpad/t.sh check     # errors of the compiler
-/path/to/scratchpad/t.sh test      # unit tests
-target/debug/horoshop-mcp call admin_list '{"entity":"brands","limit":3}'
-target/debug/horoshop-mcp raw GET '/adminLegacy/…'          # any page, debug build only
+cargo clippy --all-targets
+cargo test
+cargo build
+target/debug/horoshop-mcp call horoshop_admin_list '{"entity":"brands","limit":3}'
+cargo run -- ops --markdown > docs/operations.md            # the reference; a test compares it with the code
+```
+
+A debug build can also send any request to the store, with the session and the headers of the server:
+
+```bash
+target/debug/horoshop-mcp raw GET '/adminLegacy/…'
 target/debug/horoshop-mcp raw POST /path k=v k=v            # a form post
 target/debug/horoshop-mcp raw CSRF /_widget/…/ k=v          # a form post with the CSRF token
 target/debug/horoshop-mcp raw JSON /path '{…}'
+target/debug/horoshop-mcp raw API orders/get '{"limit":1}'  # the public API
 ```
 
-Each operation runs on the test store: a read, a dry run, a real write, a second read, and then the old value goes back. Records that you create have `zz-mcp-<group>` in the title and are deleted at the end.
+Each operation runs on a test store: a read, a dry run, a real write, a second read, and then the old value goes back. Read the old value before you write. Records that you create have `zz-mcp-<group>` in the title and are deleted at the end.
+
+`scripts/bench.py` measures the start, the list of tools and six reads.

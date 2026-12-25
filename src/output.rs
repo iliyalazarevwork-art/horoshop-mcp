@@ -7,45 +7,128 @@ use serde_json::{Map, Value, json};
 
 /// Keeps the fields that the paths name: `orders.order_id`, `products.title.ua`,
 /// `*.id`. A list on the way is passed through: the path applies to each item.
-pub fn pick(v: &Value, paths: &[String]) -> Value {
-    let split: Vec<Vec<&str>> = paths.iter().map(|p| p.split('.').map(|s| s.trim_end_matches("[]")).filter(|s| !s.is_empty() && *s != "*").collect()).collect();
-    pick_at(v, &split.iter().map(Vec::as_slice).collect::<Vec<_>>())
+/// A name that is not at its level is looked for deeper: `order_id` finds
+/// `orders.order_id`. The answer says which names do not exist and which do.
+pub fn pick(v: &Value, wanted: &[String]) -> Value {
+    let names: Vec<Vec<&str>> =
+        wanted.iter().map(|p| p.split('.').map(|s| s.trim_end_matches("[]")).filter(|s| !s.is_empty() && *s != "*").collect()).collect();
+    let paths: Vec<Path> = names.iter().enumerate().map(|(id, n)| Path { id, rest: n, loose: true }).collect();
+    let mut p = Picker { found: vec![false; paths.len()], near: None };
+    let Some(mut out) = p.at(v, &paths) else {
+        return if has_no_records(v) { v.clone() } else { not_picked(json!({}), wanted.iter().collect(), p.near.or_else(|| first_names(v))) };
+    };
+    let lost: Vec<&String> = wanted.iter().zip(&p.found).filter(|(_, found)| !**found).map(|(w, _)| w).collect();
+    if !lost.is_empty() {
+        out = not_picked(out, lost, p.near.or_else(|| first_names(v)));
+    }
+    out
 }
 
-fn pick_at(v: &Value, paths: &[&[&str]]) -> Value {
-    if paths.iter().any(|p| p.is_empty()) {
-        return v.clone();
-    }
-    match v {
-        Value::Array(a) => Value::Array(a.iter().map(|x| pick_at(x, paths)).collect()),
-        Value::Object(m) => {
-            let mut out = Map::new();
-            for (k, x) in m {
-                let rest: Vec<&[&str]> = paths.iter().filter(|p| p[0] == k).map(|p| &p[1..]).collect();
-                if !rest.is_empty() {
-                    out.insert(k.clone(), pick_at(x, &rest));
-                }
-            }
-            // `id` for `{"orders":[{"id":1}]}`: when nothing matches at this level, look one level deeper.
-            if out.is_empty() {
-                for (k, x) in m.iter().filter(|(_, x)| x.is_array() || x.is_object()) {
-                    let inner = pick_at(x, paths);
-                    if !is_empty(&inner) {
-                        out.insert(k.clone(), inner);
-                    }
-                }
-            }
-            Value::Object(out)
+/// One wanted field on its way down.
+#[derive(Clone, Copy)]
+struct Path<'a> {
+    id: usize,
+    rest: &'a [&'a str],
+    /// The next name was not at the level above, so any level can have it.
+    loose: bool,
+}
+
+struct Picker {
+    found: Vec<bool>,
+    /// The names at the level where the first field got lost.
+    near: Option<Vec<String>>,
+}
+
+impl Picker {
+    fn at(&mut self, v: &Value, paths: &[Path]) -> Option<Value> {
+        let (ends, more): (Vec<Path>, Vec<Path>) = paths.iter().partition(|p| p.rest.is_empty());
+        if !ends.is_empty() {
+            ends.iter().for_each(|p| self.found[p.id] = true);
+            // The value goes out whole. The other paths only say whether they exist in it.
+            self.at(v, &more);
+            return Some(v.clone());
         }
-        other => other.clone(),
+        match v {
+            Value::Object(m) => self.in_object(m, paths),
+            Value::Array(a) if !a.is_empty() => {
+                let items: Vec<Option<Value>> = a.iter().map(|x| self.at(x, paths)).collect();
+                items.iter().any(Option::is_some).then(|| items.into_iter().map(|x| x.unwrap_or_else(|| json!({}))).collect())
+            }
+            // An empty list, or a text where the path wants one more level: that is the answer.
+            end => {
+                let exact: Vec<usize> = paths.iter().filter(|p| !p.loose).map(|p| p.id).collect();
+                exact.iter().for_each(|id| self.found[*id] = true);
+                (!exact.is_empty()).then(|| end.clone())
+            }
+        }
+    }
+
+    fn in_object(&mut self, m: &Map<String, Value>, paths: &[Path]) -> Option<Value> {
+        let here = |p: &Path| m.contains_key(p.rest[0]);
+        let level = paths.iter().any(here);
+        if self.near.is_none() && paths.iter().any(|p| !here(p) && (level || !p.loose)) {
+            self.near = Some(m.keys().cloned().collect());
+        }
+        let mut out = Map::new();
+        for (k, x) in m {
+            let deeper = x.is_object() || x.is_array();
+            let next: Vec<Path> = paths
+                .iter()
+                .filter_map(|p| match p.rest[0] == k {
+                    true => Some(Path { rest: &p.rest[1..], loose: false, ..*p }),
+                    false => (deeper && !here(p)).then_some(Path { loose: true, ..*p }),
+                })
+                .collect();
+            if let Some(found) = (!next.is_empty()).then(|| self.at(x, &next)).flatten() {
+                out.insert(k.clone(), found);
+            }
+        }
+        (!out.is_empty()).then_some(Value::Object(out))
     }
 }
 
-fn is_empty(v: &Value) -> bool {
+/// True for `{"total":0,"rows":[]}`: no record, so nobody can say which fields exist.
+fn has_no_records(v: &Value) -> bool {
+    let lists = || v.as_object().into_iter().flat_map(|m| m.values()).filter_map(Value::as_array);
+    lists().next().is_some() && lists().all(Vec::is_empty)
+}
+
+/// The names of the first record in the answer.
+fn first_names(v: &Value) -> Option<Vec<String>> {
+    let m = v.as_object()?;
+    let record = m.values().filter_map(Value::as_array).find_map(|a| a.first()?.as_object());
+    Some(record.unwrap_or(m).keys().cloned().collect())
+}
+
+fn not_picked(out: Value, fields: Vec<&String>, names: Option<Vec<String>>) -> Value {
+    const MOST: usize = 80;
+    let mut names = names.unwrap_or_default();
+    names.truncate(MOST);
+    let mut out = if out.is_object() { out } else { json!({ "items": out }) };
+    out["pickNotFound"] = json!({ "fields": fields, "available": names });
+    out
+}
+
+/// Takes the empty fields out of a record, at any depth.
+pub fn drop_empty(v: &mut Value) {
     match v {
-        Value::Object(m) => m.is_empty(),
-        Value::Array(a) => a.iter().all(is_empty),
-        _ => true,
+        Value::Object(m) => {
+            m.values_mut().for_each(drop_empty);
+            m.retain(|_, x| !says_nothing(x));
+        }
+        Value::Array(a) => a.iter_mut().for_each(drop_empty),
+        _ => {}
+    }
+}
+
+/// `{"id":0}` is a choice that nobody made. A zero, a false and a «0» are values.
+fn says_nothing(v: &Value) -> bool {
+    match v {
+        Value::Null => true,
+        Value::String(s) => s.is_empty(),
+        Value::Array(a) => a.is_empty(),
+        Value::Object(m) => m.is_empty() || (m.len() == 1 && m.get("id").is_some_and(|id| id == 0)),
+        _ => false,
     }
 }
 
@@ -161,6 +244,39 @@ mod tests {
         assert_eq!(pick(&v, &["orders.id".into(), "orders.a.x".into()]), json!({"orders":[{"id":1,"a":{"x":1}},{"id":2,"a":{"x":5}}]}));
         assert_eq!(pick(&v, &["id".into()]), json!({"orders":[{"id":1},{"id":2}]}));
         assert_eq!(pick(&v, &["orders[].b".into(), "total".into()]), json!({"orders":[{"b":3},{}],"total":2}));
+        assert_eq!(pick(&v, &["total".into(), "id".into()]), json!({"orders":[{"id":1},{"id":2}],"total":2}));
+        assert_eq!(pick(&v, &["orders.a".into(), "orders.a.x".into()])["orders"][0], json!({"a":{"x":1,"y":2}}));
+    }
+
+    #[test]
+    fn a_wrong_name_in_pick_comes_back_with_the_right_ones() {
+        let v = json!({"orders":[{"order_id":1,"stat_status":2,"products":[{"article":"A"}]}],"nextOffset":1});
+        let names = json!(["order_id", "stat_status", "products"]);
+        let got = pick(&v, &["orders.order_id".into(), "orders.status".into()]);
+        assert_eq!(got, json!({"orders":[{"order_id":1}],"pickNotFound":{"fields":["orders.status"],"available":names}}));
+        assert_eq!(pick(&v, &["status".into()]), json!({"pickNotFound":{"fields":["status"],"available":names}}));
+        assert_eq!(pick(&v, &["orders.products.sku".into()])["pickNotFound"]["available"], json!(["article"]));
+    }
+
+    #[test]
+    fn an_answer_without_records_blames_no_name() {
+        let none = json!({"total":0,"rows":[]});
+        assert_eq!(pick(&none, &["title".into()]), none);
+        assert_eq!(pick(&none, &["rows.title".into()]), json!({"rows":[]}));
+        // An empty list or an empty text of a real field is an answer.
+        let v = json!({"orders":[{"id":1,"tags":[],"note":"","type":null}]});
+        assert_eq!(
+            pick(&v, &["orders.tags.id".into(), "orders.note".into(), "orders.type.title".into()]),
+            json!({"orders":[{"tags":[],"note":"","type":null}]})
+        );
+    }
+
+    #[test]
+    fn a_lean_record_has_no_empty_fields() {
+        let mut v = json!({"article":"A","quantity":0,"shown":false,"gift":"0","title":{"ua":"T","ru":""},"seo":{"ua":""},
+            "tax":{"id":0,"value":null},"icons":[],"comment":"","lines":[{"a":null},{"a":1}]});
+        drop_empty(&mut v);
+        assert_eq!(v, json!({"article":"A","quantity":0,"shown":false,"gift":"0","title":{"ua":"T"},"lines":[{},{"a":1}]}));
     }
 
     #[test]
