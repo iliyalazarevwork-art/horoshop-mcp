@@ -170,7 +170,8 @@ impl Hub {
         // A call and a batch only start other operations, and each of those comes through here.
         let writes = op.group != META && op.access != Access::Read && !(op.has_dry_run() && args.dry());
         if writes && self.options.read_only {
-            return Err(Error::new(Kind::BadArgs, "This server is read-only (HOROSHOP_READ_ONLY)").hint("A call with dryRun:true shows the plan"));
+            let e = Error::new(Kind::BadArgs, "This server is read-only (HOROSHOP_READ_ONLY)");
+            return Err(if op.has_dry_run() { e.hint("A call with dryRun:true shows the plan") } else { e });
         }
         let store = if matches!(op.group, META | "setup") { None } else { Some(self.store(common.store.as_deref())?) };
         let ctx = Ctx { store, hub: self.clone(), picked: !common.pick.is_empty() };
@@ -240,7 +241,9 @@ pub mod tests {
         let h = hub(TWO, |o| o.read_only = true);
         let args = json!({"store":"a","orders":[{"order_id":1,"status":2}],"dryRun":false});
         let e = h.call("orders_update", args.as_object().unwrap().clone()).await.unwrap_err();
-        assert!(e.message.contains("read-only"), "{e}");
+        assert!(e.message.contains("read-only") && e.hint.is_some(), "{e}");
+        let e = h.call("admin_sitemap_regenerate", json!({"store":"a"}).as_object().unwrap().clone()).await.unwrap_err();
+        assert!(e.message.contains("read-only") && e.hint.is_none(), "it has no plan to show: {e}");
     }
 
     #[tokio::test]
