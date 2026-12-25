@@ -38,7 +38,7 @@ pub const OPS: &[Op] = &[
         "Recipient, delivery, payment, comments of the buyer and the manager, lines, totals and status. A cancelled order cannot be opened.",
         "деталі замовлення детали заказа отримувач получатель коментар комментарий склад замовлення", [ORDER_ID, ADMIN_ID, PROBES, ROWS], get),
     op!(Write "horoshop_admin_order_update", "Change the card of an order",
-        "Changes the recipient, the delivery address, the payment method, the paid mark and the comment of the manager. Lines cannot be changed. No digits in the name.",
+        "Changes the recipient, the delivery address, the payment method, the paid mark and the comment of the manager. Lines cannot be changed. No digits in the name. A save makes the login of this server the manager of the order.",
         "змінити замовлення изменить заказ отримувач получатель телефон адреса адрес спосіб оплати способ оплаты оплачено коментар",
         [
             req("adminId", T::Id, "Record id of the panel, from horoshop_admin_order_resolve"), opt("name", T::Str, "Recipient"), opt("phone", T::Str, ""), 

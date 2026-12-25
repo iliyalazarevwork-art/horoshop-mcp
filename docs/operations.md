@@ -136,7 +136,7 @@ Group `orders`. Access: `orders`.
 
 ### horoshop_admin_order_update
 
-*Writes.* Changes the recipient, the delivery address, the payment method, the paid mark and the comment of the manager. Lines cannot be changed. No digits in the name.
+*Writes.* Changes the recipient, the delivery address, the payment method, the paid mark and the comment of the manager. Lines cannot be changed. No digits in the name. A save makes the login of this server the manager of the order.
 
 - `adminId` (required): `id`. Record id of the panel, from horoshop_admin_order_resolve
 - `name`: `string`. Recipient
