@@ -40,10 +40,10 @@ Why it is fast:
 
 ## Install
 
-Take the program for your system from [the latest release](../../releases/latest), or build it with [Rust](https://rustup.rs/) in the folder of this project:
+Take the program for your system from [the latest release](../../releases/latest), or build it with [Rust](https://rustup.rs/):
 
 ```bash
-cargo install --path .
+cargo install --locked --git https://github.com/iliyalazarevwork-art/horoshop-mcp
 ```
 
 ## Add a store

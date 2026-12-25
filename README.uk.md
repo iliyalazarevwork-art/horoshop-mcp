@@ -40,10 +40,10 @@
 
 ## Встановлення
 
-Візьміть програму для своєї системи з [останнього релізу](../../releases/latest) або зберіть її через [Rust](https://rustup.rs/) у папці цього проєкту:
+Візьміть програму для своєї системи з [останнього релізу](../../releases/latest) або зберіть її через [Rust](https://rustup.rs/):
 
 ```bash
-cargo install --path .
+cargo install --locked --git https://github.com/iliyalazarevwork-art/horoshop-mcp
 ```
 
 ## Додайте магазин

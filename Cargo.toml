@@ -9,6 +9,7 @@ description = "Fast MCP server for Horoshop stores: public API, admin panel and 
 keywords = ["mcp", "horoshop", "ecommerce"]
 categories = ["command-line-utilities"]
 readme = "README.md"
+repository = "https://github.com/iliyalazarevwork-art/horoshop-mcp"
 exclude = [".claude", ".github", "docs/research"]
 
 [dependencies]
