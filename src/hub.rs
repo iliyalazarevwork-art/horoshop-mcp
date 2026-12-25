@@ -602,7 +602,9 @@ pub mod tests {
         // The time of the file decides, and two writes can come in one tick of the clock.
         let write = |text: &str, age: u64| {
             std::fs::write(&path, text).unwrap();
-            std::fs::File::open(&path).unwrap().set_modified(std::time::SystemTime::now() - Duration::from_secs(age)).unwrap();
+            // Windows changes the time only of a file that is open for writing.
+            let file = std::fs::File::options().write(true).open(&path).unwrap();
+            file.set_modified(std::time::SystemTime::now() - Duration::from_secs(age)).unwrap();
         };
         write(r#"{"bot":"read"}"#, 30);
         let stores = config::parse_stores(ONE, "test").unwrap();
