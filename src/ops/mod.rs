@@ -6,7 +6,7 @@
 use crate::admin::Admin;
 use crate::error::Result;
 use crate::hub::Hub;
-use crate::schema::{Args, Param, object_schema, signature};
+use crate::schema::{Args, DRY, Param, object_schema, signature};
 use crate::store::Store;
 use futures_util::future::BoxFuture;
 use serde_json::{Value, json};
@@ -16,6 +16,7 @@ pub mod banners;
 pub mod blog;
 pub mod catalog;
 pub mod dictionaries;
+pub mod feeds;
 pub mod filters;
 pub mod images;
 pub mod languages;
@@ -23,6 +24,8 @@ pub mod meta;
 pub mod order_admin;
 pub mod orders;
 pub mod pages;
+pub mod price_import;
+pub mod products;
 pub mod records;
 pub mod search;
 pub mod seo;
@@ -128,6 +131,9 @@ const MODULES: &[&[Op]] = &[
     settings::seo::OPS,
     seo::OPS,
     records::OPS,
+    products::OPS,
+    price_import::OPS,
+    feeds::OPS,
     setup::direct::OPS,
     dictionaries::OPS,
     templates::OPS,
@@ -159,6 +165,11 @@ impl Op {
 
     pub fn has_dry_run(&self) -> bool {
         self.param("dryRun").is_some()
+    }
+
+    /// False for an operation whose own `dryRun` text says that it is off unless asked.
+    pub fn dry_by_default(&self) -> bool {
+        self.param("dryRun").is_some_and(|p| p.about == DRY.about)
     }
 
     /// `horoshop_orders_get(from?: string, limit?: int)`

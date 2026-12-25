@@ -164,7 +164,7 @@ impl Hub {
         let common = Common::take(op, &mut args)?;
         let mut args = Args(schema::fit_object(op.params, "", args)?);
         if op.has_dry_run() && !args.has("dryRun") {
-            args.0.insert("dryRun".into(), json!(!self.options.apply_by_default));
+            args.0.insert("dryRun".into(), json!(op.dry_by_default() && !self.options.apply_by_default));
         }
         let writes = op.access != Access::Read && !(op.has_dry_run() && args.dry());
         if writes && self.options.read_only {
