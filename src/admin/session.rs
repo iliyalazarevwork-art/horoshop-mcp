@@ -191,7 +191,7 @@ impl Admin {
         }
         if self.conf.login.is_empty() || self.conf.password.is_empty() {
             return Err(Error::new(Kind::Config, format!("Store «{}» has no login or no password, so the admin panel is not available", self.conf.name))
-                .hint("Run: horoshop-mcp login"));
+                .hint(self.conf.fix()));
         }
         let mut jar = Jar::default();
         let body = json!({ "login": self.conf.login, "password": self.conf.password });
@@ -199,7 +199,7 @@ impl Admin {
         if jar.get(SESSION_COOKIE).is_none() {
             let why = res.json().map(|v| v["errorsList"].to_string()).filter(|s| s != "null").unwrap_or_else(|| format!("HTTP {}", res.status));
             return Err(Error::new(Kind::Auth, format!("The admin panel of {} did not accept the login: {why}", self.http.host()))
-                .hint("Check the login and the password: horoshop-mcp login"));
+                .hint(format!("Check the login and the password. {}", self.conf.fix())));
         }
         {
             let mut s = lock(&self.session);

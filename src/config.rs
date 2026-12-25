@@ -18,6 +18,19 @@ pub struct StoreConf {
     pub password: String,
     /// A ready API token instead of a login. Then the admin panel is not available.
     pub token: Option<String>,
+    /// The login came from the settings of the AI program and not from the file with the stores.
+    pub from_env: bool,
+}
+
+impl StoreConf {
+    /// What a person does when the store does not accept the login.
+    pub fn fix(&self) -> &'static str {
+        if self.from_env {
+            "Correct them in the settings of the AI program. In Claude Desktop: Settings, Extensions, this extension"
+        } else {
+            "Run: horoshop-mcp login"
+        }
+    }
 }
 
 // A password must not appear in a log, also by mistake.
@@ -110,6 +123,7 @@ impl Config {
                 login: var("HOROSHOP_LOGIN").unwrap_or_default(),
                 password: var("HOROSHOP_PASSWORD").unwrap_or_default(),
                 token: var("HOROSHOP_TOKEN"),
+                from_env: true,
             };
             (vec![one], "HOROSHOP_BASE_URL".to_string())
         } else {
@@ -148,6 +162,7 @@ pub fn parse_stores(text: &str, source: &str) -> Result<Vec<StoreConf>> {
             login: get(&["login", "username"]).unwrap_or_default(),
             password: v.get("password").and_then(Value::as_str).unwrap_or_default().to_string(),
             token: get(&["token"]),
+            from_env: false,
         });
     }
     Ok(out)

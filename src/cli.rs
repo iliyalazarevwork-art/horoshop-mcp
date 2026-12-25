@@ -3,7 +3,7 @@
 use crate::config::{self, Config, Overrides};
 use crate::error::{Error, Kind, Result, bad_args, internal};
 use crate::hub::Hub;
-use crate::{docs, login, mcp, ops};
+use crate::{connect, docs, login, mcp, ops};
 use serde_json::{Map, Value};
 use std::path::Path;
 
@@ -13,6 +13,7 @@ horoshop-mcp: a fast MCP server for Horoshop stores
 Usage:
   horoshop-mcp [options]                      Serve MCP over stdio. An MCP client starts it
   horoshop-mcp login [name] [address]         Add a store: opens a page on this computer
+  horoshop-mcp connect                        Print what to write in Claude, Cursor and other programs
   horoshop-mcp doctor                         Check the settings and the access to every store
   horoshop-mcp ops [words]                    List the operations, or find them by words
   horoshop-mcp call <operation> ['<json>']    Run one operation and print the answer
@@ -36,6 +37,7 @@ enum Command {
         name: Option<String>,
         address: Option<String>,
     },
+    Connect,
     Doctor,
     Ops {
         words: String,
@@ -79,6 +81,7 @@ fn parse(args: impl IntoIterator<Item = String>) -> Result<(Command, Overrides)>
     let command = match words.next().as_deref() {
         None | Some("serve" | "stdio") => Command::Serve,
         Some("login") => Command::Login { name: words.next(), address: words.next() },
+        Some("connect") => Command::Connect,
         Some("doctor") => Command::Doctor,
         Some("ops") => Command::Ops { words: words.by_ref().collect::<Vec<_>>().join(" "), markdown },
         Some("call") => Command::Call { op: words.next().ok_or_else(|| usage("call needs the name of an operation"))?, args: words.next() },
@@ -102,6 +105,10 @@ pub async fn run(args: impl IntoIterator<Item = String>) -> Result<()> {
     match command {
         Command::Serve => mcp::serve(Hub::new(Config::load(&o)?)?).await.map_err(|e| internal(e.to_string())),
         Command::Login { name, address } => login::run(name.as_deref(), address.as_deref()).await,
+        Command::Connect => {
+            print!("{}", connect::text(&connect::program()));
+            Ok(())
+        }
         Command::Doctor => doctor(&o).await,
         Command::Ops { markdown: true, .. } => {
             print!("{}", docs::operations());

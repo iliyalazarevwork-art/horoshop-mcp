@@ -3,6 +3,7 @@
 //! process and into a private file. It does not go into a chat or a shell history.
 
 use crate::config::{self, StoreConf};
+use crate::connect;
 use crate::error::{Error, Kind, Result};
 use crate::store::Store;
 use std::time::Duration;
@@ -29,6 +30,7 @@ pub async fn run(name: Option<&str>, url: Option<&str>) -> Result<()> {
     };
     let saved = tokio::time::timeout(WAIT, work).await.map_err(|_| Error::new(Kind::Config, "Nobody entered the store in one hour"))?;
     println!("Saved store «{}» ({}) in {}", saved.name, saved.base, config::stores_file().display());
+    println!("Next: {} connect. It prints what to write in Claude, Cursor and other programs", connect::program());
     Ok(())
 }
 
@@ -89,7 +91,7 @@ async fn check(name: &str, url: &str, login: &str, password: &str) -> Result<(St
     }
     let host = base.split("://").nth(1).unwrap_or("store");
     let name = if name.is_empty() { host.split('.').next().unwrap_or(host).to_string() } else { name.to_string() };
-    let conf = StoreConf { name, base, login: login.into(), password: password.into(), token: None };
+    let conf = StoreConf { name, base, login: login.into(), password: password.into(), token: None, from_env: false };
     let store = Store::new(conf.clone(), std::sync::Arc::new(config::Options::load(&config::Overrides::default())))?;
     let (admin, api) = tokio::join!(store.admin.log_in(None), store.api.check());
     let mut notes = Vec::new();

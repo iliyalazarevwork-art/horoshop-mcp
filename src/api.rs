@@ -60,7 +60,7 @@ impl Api {
             return Ok(t);
         }
         if self.conf.login.is_empty() || self.conf.password.is_empty() {
-            return Err(Error::new(Kind::Config, format!("Store «{}» has no login or no password", self.conf.name)).hint("Run: horoshop-mcp login"));
+            return Err(Error::new(Kind::Config, format!("Store «{}» has no login or no password", self.conf.name)).hint(self.conf.fix()));
         }
         let body = json!({ "login": self.conf.login, "password": self.conf.password });
         let out = self.post("auth", &body).await.map_err(|e| {

@@ -2,6 +2,7 @@ mod admin;
 mod api;
 mod cli;
 mod config;
+mod connect;
 mod docs;
 mod entities;
 mod error;
