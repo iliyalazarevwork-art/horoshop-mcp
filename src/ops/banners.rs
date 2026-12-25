@@ -18,7 +18,6 @@ const TEMPLATES: &[&str] = &[
 const HOME: &str = "1";
 /// The parts of the design that every page shows.
 const COMMON: [&str; 4] = ["homepage", "common", "header", "footer"];
-const DESIGN: &str = "/core-api/admin/app-json";
 
 pub const OPS: &[Op] = &[op!(Write "horoshop_admin_banner_create", "Add a banner",
     "Creates a banner with a picture in a place of the design. Refuses a place that no page shows. enabled:false keeps it hidden from buyers.",
@@ -51,17 +50,6 @@ fn visible(design: &Value, section: &str, page: &str) -> bool {
     match page {
         HOME => COMMON.iter().any(|part| has_block(&design[*part], &path)),
         _ => has_block(design, &path),
-    }
-}
-
-/// The design of the store, or None when the panel does not give it.
-async fn design(c: &Ctx) -> Option<Value> {
-    let r = c.admin().page(DESIGN).await.ok()?;
-    let body: Value = serde_json::from_str(&r[r.find('{')?..]).ok()?;
-    match &body["payload"]["json"] {
-        Value::String(s) => serde_json::from_str(s).ok(),
-        Value::Null => None,
-        v => Some(v.clone()),
     }
 }
 
@@ -122,7 +110,7 @@ async fn create(c: &Ctx, a: &Args) -> Result<Value> {
         Some(p) => c.admin().page_by(p).await?.id,
     };
     let file = images::load(c, a, "banner", false).await?;
-    let (spec, design, langs) = tokio::join!(spec(c, template, section), design(c), c.admin().languages());
+    let (spec, design, langs) = tokio::join!(spec(c, template, section), async { c.admin().design().await.ok() }, c.admin().languages());
     let (spec, langs) = (spec?, langs?);
     let shown = design.as_ref().map(|d| visible(d, section, &page));
     if shown == Some(false) && !a.flag("allowInvisibleSection") {

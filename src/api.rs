@@ -9,7 +9,7 @@ use crate::net::{Http, Req};
 use serde_json::{Map, Value, json};
 use std::path::PathBuf;
 use std::sync::Mutex;
-use std::time::{SystemTime, UNIX_EPOCH};
+use crate::time::now;
 
 const TOKEN_LIFE: u64 = 600;
 /// A token that ends in a moment is already too old for a long export.
@@ -28,10 +28,6 @@ pub struct Api {
 pub struct ApiOut {
     pub status: String,
     pub response: Value,
-}
-
-pub fn now() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
 impl Api {

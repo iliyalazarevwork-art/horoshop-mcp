@@ -9,7 +9,8 @@ use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use crate::time::now;
+use std::time::Duration;
 
 pub const DAY: Duration = Duration::from_secs(24 * 3600);
 pub const TEN_MINUTES: Duration = Duration::from_secs(600);
@@ -17,10 +18,6 @@ pub const TEN_MINUTES: Duration = Duration::from_secs(600);
 pub struct Memo {
     dir: PathBuf,
     map: Mutex<HashMap<String, (u64, Value)>>,
-}
-
-fn now() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
 impl Memo {

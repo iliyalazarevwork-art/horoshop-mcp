@@ -15,6 +15,10 @@ use std::sync::Arc;
 pub mod banners;
 pub mod blog;
 pub mod catalog;
+pub mod checkout_option;
+pub mod contacts;
+pub mod coupons;
+pub mod design;
 pub mod dictionaries;
 pub mod feeds;
 pub mod filters;
@@ -36,6 +40,7 @@ pub mod shop;
 pub mod storefront;
 pub mod templates;
 pub mod texts;
+pub mod tracking;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Access {
@@ -130,10 +135,15 @@ const MODULES: &[&[Op]] = &[
     storefront::OPS,
     shop::checkout::OPS,
     shop::hooks::OPS,
+    checkout_option::OPS,
+    coupons::OPS,
     settings::OPS,
+    contacts::OPS,
+    tracking::OPS,
     settings::seo::OPS,
     seo::OPS,
     redirects::OPS,
+    design::OPS,
     records::OPS,
     products::OPS,
     price_import::OPS,

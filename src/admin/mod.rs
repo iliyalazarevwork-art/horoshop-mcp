@@ -12,6 +12,7 @@ pub mod orders;
 pub mod pages;
 pub mod session;
 pub mod template;
+pub mod theme;
 pub mod urls;
 pub mod widget;
 

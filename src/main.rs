@@ -13,6 +13,7 @@ mod ops;
 mod output;
 mod schema;
 mod store;
+mod time;
 
 #[tokio::main]
 async fn main() {
