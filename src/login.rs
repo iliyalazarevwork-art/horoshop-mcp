@@ -84,7 +84,7 @@ async fn check(name: &str, url: &str, login: &str, password: &str) -> Result<(St
     let host = base.split("://").nth(1).unwrap_or("store");
     let name = if name.is_empty() { host.split('.').next().unwrap_or(host).to_string() } else { name.to_string() };
     let conf = StoreConf { name, base, login: login.into(), password: password.into(), token: None };
-    let store = Store::new(conf.clone(), std::sync::Arc::new(config::Options::from_env()))?;
+    let store = Store::new(conf.clone(), std::sync::Arc::new(config::Options::load(&config::Overrides::default())))?;
     let (admin, api) = tokio::join!(store.admin.log_in(None), store.api.check());
     let mut notes = Vec::new();
     match &admin {

@@ -46,6 +46,15 @@ pub struct Options {
     pub tools: String,
 }
 
+/// Options of the command line. They are stronger than the environment.
+#[derive(Debug, Default)]
+pub struct Overrides {
+    pub tools: Option<String>,
+    pub read_only: bool,
+    pub store: Option<String>,
+    pub stores_file: Option<String>,
+}
+
 pub struct Config {
     pub stores: Vec<StoreConf>,
     pub default_store: Option<String>,
@@ -67,7 +76,7 @@ fn flag(name: &str) -> bool {
 }
 
 impl Options {
-    pub fn from_env() -> Self {
+    pub fn load(o: &Overrides) -> Self {
         Self {
             timeout: Duration::from_millis(number("HOROSHOP_TIMEOUT_MS").unwrap_or(60_000) as u64),
             max_response: number("HOROSHOP_MAX_RESPONSE_BYTES").or_else(|| number("HOROSHOP_EXPORT_MAX_BYTES")).unwrap_or(40_000).max(1_000),
@@ -76,21 +85,26 @@ impl Options {
             grid_repair_max: number("HOROSHOP_GRID_REPAIR_MAX"),
             import_post_limit: number("HOROSHOP_IMPORT_POST_LIMIT").unwrap_or(120_000).max(10_000),
             apply_by_default: var("HOROSHOP_WRITE_DEFAULT").is_some_and(|v| v.eq_ignore_ascii_case("apply")),
-            read_only: flag("HOROSHOP_READ_ONLY"),
-            tools: var("HOROSHOP_TOOLS").unwrap_or_else(|| "all".into()),
+            read_only: o.read_only || flag("HOROSHOP_READ_ONLY"),
+            tools: o.tools.clone().or_else(|| var("HOROSHOP_TOOLS")).unwrap_or_else(|| "all".into()),
         }
     }
 }
 
 impl Config {
-    pub fn load() -> Result<Config> {
-        let options = Options::from_env();
-        let default_store = var("HOROSHOP_DEFAULT_STORE");
-        let (stores, source) = if let Some(text) = var("HOROSHOP_STORES") {
+    pub fn load(o: &Overrides) -> Result<Config> {
+        let options = Options::load(o);
+        let default_store = o.store.clone().or_else(|| var("HOROSHOP_DEFAULT_STORE"));
+        let file = |path: String| {
+            let text = fs::read_to_string(&path).map_err(|e| Error::new(Kind::Config, format!("Cannot read the file with the stores {path}: {e}")))?;
+            Ok::<_, Error>((parse_stores(&text, &path)?, path))
+        };
+        let (stores, source) = if let Some(path) = &o.stores_file {
+            file(path.clone())?
+        } else if let Some(text) = var("HOROSHOP_STORES") {
             (parse_stores(&text, "HOROSHOP_STORES")?, "HOROSHOP_STORES".to_string())
         } else if let Some(path) = var("HOROSHOP_STORES_FILE") {
-            let text = fs::read_to_string(&path).map_err(|e| Error::new(Kind::Config, format!("Cannot read HOROSHOP_STORES_FILE {path}: {e}")))?;
-            (parse_stores(&text, &path)?, path)
+            file(path)?
         } else if let Some(base) = var("HOROSHOP_BASE_URL").or_else(|| var("HOROSHOP_DOMAIN")) {
             let one = StoreConf {
                 name: default_store.clone().unwrap_or_else(|| "default".into()),
@@ -111,7 +125,7 @@ impl Config {
             && !stores.is_empty()
             && !stores.iter().any(|s| &s.name == d)
         {
-            return Err(Error::new(Kind::Config, format!("HOROSHOP_DEFAULT_STORE is «{d}», but the stores are: {}", names(&stores))));
+            return Err(Error::new(Kind::Config, format!("The default store is «{d}», but the stores are: {}", names(&stores))));
         }
         Ok(Config { stores, default_store, options, source })
     }
@@ -190,6 +204,18 @@ pub fn save_store(s: &StoreConf) -> Result<PathBuf> {
     let text = serde_json::to_string_pretty(&Value::Object(root)).unwrap_or_default();
     write_private(&path, text.as_bytes()).map_err(|e| Error::new(Kind::Config, format!("Cannot write {}: {e}", path.display())))?;
     Ok(path)
+}
+
+/// True when the rights of the file let other users of the computer read it.
+#[cfg(unix)]
+pub fn others_can_read(path: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    fs::metadata(path).is_ok_and(|m| m.permissions().mode() & 0o077 != 0)
+}
+
+#[cfg(not(unix))]
+pub fn others_can_read(_: &Path) -> bool {
+    false
 }
 
 /// Writes a file that only the user can read, in one step: another process sees

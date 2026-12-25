@@ -1,0 +1,1281 @@
+# Operations
+
+The program makes this file: `horoshop-mcp ops --markdown > docs/operations.md`.
+
+A write shows the plan first. `dryRun: false` does it. Every operation also accepts `store` (the name of the store), `pick` (return only these fields) and `allowLarge` (no limit of the size).
+
+- [Search and batch](#search-and-batch): 3
+- [Stores and access](#stores-and-access): 2
+- [Orders](#orders): 14
+- [Catalog of the public API](#catalog-of-the-public-api): 9
+- [Customers](#customers): 5
+- [Cart, delivery and payment](#cart-delivery-and-payment): 6
+- [Webhooks](#webhooks): 2
+- [Storefront](#storefront): 6
+- [Settings of the store](#settings-of-the-store): 12
+- [SEO](#seo): 11
+- [Design](#design): 6
+- [Any record of the admin panel](#any-record-of-the-admin-panel): 6
+- [Products in the admin panel](#products-in-the-admin-panel): 8
+- [Marketplace feeds](#marketplace-feeds): 6
+- [Direct calls](#direct-calls): 2
+- [Dictionaries](#dictionaries): 8
+- [Product templates](#product-templates): 7
+- [Languages](#languages): 4
+- [Pages, categories, blog, banners, filters](#pages-categories-blog-banners-filters): 13
+
+## Search and batch
+
+Group `meta`.
+
+### horoshop_find
+
+*Reads.* Finds operations of a Horoshop store by words in any language and gives their parameters. Then run them with horoshop_call or horoshop_batch.
+
+- `query`: `string`. What to do, in a few words. Empty: the list of groups
+- `group`: `string`. Only this group
+- `limit`: `int`. Default 8
+
+### horoshop_call
+
+*Writes.* Runs one operation. A write shows the plan first: repeat the call with dryRun:false to do it.
+
+- `op` (required): `string`. Name from horoshop_find
+- `args`: `object`. Arguments of the operation
+- `pick`: `[string]`. Return only these fields, e.g. ["orders.order_id"]
+- `store`: `string`. Store, when there are several
+
+### horoshop_batch
+
+*Writes.* Runs several operations in one request. Reads run at the same time, writes run in order. After an error the next writes do not run.
+
+- `calls` (required): `[{id?: string, op: string, args?: object, each?: any, pick?: [string]}]`. Up to 50 operations
+- `store`: `string`. Store for all operations
+- `return`: `[string]`. Return only the results with these ids
+
+## Stores and access
+
+Group `setup`.
+
+### horoshop_list_stores
+
+*Reads.* The names and the addresses of the configured stores. Never shows logins.
+
+### horoshop_check_auth
+
+*Reads.* Checks the public API and the admin panel of a store. Without `store` it checks every store.
+
+- `store`: `string`. Store name
+
+## Orders
+
+Group `orders`.
+
+### horoshop_orders_get
+
+*Reads.* Orders, the newest first. `total_sum` is the money for the goods after discounts, without delivery. `user` is not a customer: group by phone. Empty `analytics` means an unknown source, not a direct visit. Comments and the edit history are in horoshop_admin_order_get.
+
+- `from`: `string`. YYYY-MM-DD, time HH:MM:SS is optional
+- `to`: `string`. YYYY-MM-DD, time HH:MM:SS is optional
+- `ids`: `int|[int]`. Order numbers
+- `status`: `int|[int]`. 1 new, 2 processing, 3 delivered, 4 cancelled, 6 shipped. All of them: horoshop_orders_get_statuses
+- `additionalData`: `bool`. Adds the id of the post office
+- `offset`: `int`
+- `limit`: `int`. Default 20
+
+### horoshop_orders_get_statuses
+
+*Reads.* The order statuses of this store: id, title, and whether the status counts as a sale.
+
+### horoshop_orders_update
+
+*Deletes or changes many records.* Changes the status, the payment mark or the waybill of several orders. Status 4 (cancelled) is final: nobody can return the goods to stock later, so say returnStock with it.
+
+- `orders` (required): `[{order_id: int, status?: int, tracking_code?: string, payed?: 0|1}]`. What to change in each order
+- `returnStock`: `bool`. Only with status 4, then required. true: the goods go back on stock
+
+### horoshop_list_orders
+
+*Reads.* The same as horoshop_orders_get, with the filters in one object.
+
+- `filters`: `{from?: string, to?: string, ids?: int|[int], status?: int|[int], additionalData?: bool, offset?: int, limit?: int}`
+
+### horoshop_get_order
+
+*Reads.* One order by its number, as in horoshop_orders_get.
+
+- `order_id` (required): `int`. Order number
+
+### horoshop_update_order_status
+
+*Deletes or changes many records.* Sets the status of one order. Status 4 (cancelled) is final and needs returnStock.
+
+- `order_id` (required): `int`. Order number
+- `status_id` (required): `int`. 1 new, 2 processing, 3 delivered, 4 cancelled, 6 shipped. All of them: horoshop_orders_get_statuses
+- `returnStock`: `bool`. Only with status 4, then required. true: the goods go back on stock
+
+### horoshop_admin_order_resolve
+
+*Reads.* The panel addresses an order by a record id that is not the order number. Give one of them, get both. A cancelled order has no readable number.
+
+- `orderId`: `int`. Order number. Give this or adminId
+- `adminId`: `id`. Record id of the panel. It is not the order number
+- `maxProbes`: `int`. Cards that the search by number can open. Default 40
+- `maxRows`: `int`. Not used: the search does not read the list
+
+### horoshop_admin_order_get
+
+*Reads.* Recipient, delivery, payment, comments of the buyer and the manager, lines, totals and status. A cancelled order cannot be opened.
+
+- `orderId`: `int`. Order number. Give this or adminId
+- `adminId`: `id`. Record id of the panel. It is not the order number
+- `maxProbes`: `int`. Cards that the search by number can open. Default 40
+- `maxRows`: `int`. Not used: the search does not read the list
+
+### horoshop_admin_order_update
+
+*Writes.* Changes the recipient, the delivery address, the comment of the manager and the paid mark. Lines cannot be changed. No digits in the name.
+
+- `adminId` (required): `id`. Record id of the panel, from horoshop_admin_order_resolve
+- `name`: `string`. Recipient
+- `phone`: `string`
+- `email`: `string`
+- `city`: `string`
+- `cityId`: `id`. City id of the platform
+- `address`: `string`. Only for a delivery with an address field
+- `managerComment`: `string`
+- `payed`: `bool`
+
+### horoshop_admin_order_status_change
+
+*Deletes or changes many records.* The only way to cancel and return the goods to stock. Status 4 is final: it needs returnStock and confirm:true.
+
+- `orderId`: `int`. Order number. Give this or adminId
+- `adminId`: `id`. Record id of the panel. It is not the order number
+- `status` (required): `int`. 1 new, 2 processing, 6 shipped, 3 delivered, 4 cancelled
+- `returnStock`: `bool`. Only with status 4, then required. true: the goods go back on stock
+- `confirm`: `bool`. true to do what cannot be taken back
+- `verifyStock`: `bool`. Default true: count the stock before and after
+- `stockCheckLimit`: `int`. Lines to count. Default 20, at most 100
+- `maxProbes`: `int`. Cards that the search by number can open. Default 40
+- `maxRows`: `int`. Not used: the search does not read the list
+
+### horoshop_admin_order_delete
+
+*Deletes or changes many records.* Deletes one order for good. A live order returns its goods to stock, a cancelled one does not. Needs confirm:true.
+
+- `orderId`: `int`. Order number. Give this or adminId
+- `adminId`: `id`. Record id of the panel. It is not the order number
+- `verifyStock`: `bool`. Default true: count the stock before and after
+- `stockCheckLimit`: `int`. Lines to count. Default 20, at most 100
+- `maxProbes`: `int`. Cards that the search by number can open. Default 40
+- `maxRows`: `int`. Not used: the search does not read the list
+- `confirm`: `bool`. true to do what cannot be taken back
+
+### horoshop_admin_order_print_url
+
+*Reads.* The address of the panel that prints an existing Nova Poshta waybill. Open it in a browser with an admin login. It creates no waybill.
+
+- `adminIds` (required): `[id]`. Record ids of the panel, not order numbers
+- `format` (required): `marking|marking100x100|html`
+
+### horoshop_admin_order_status_set
+
+*Writes.* The names and flags of the order statuses. Without id it creates a status. The list: horoshop_orders_get_statuses.
+
+- `id`: `id`. Status id. Omit to create
+- `titles`: `{ua|ru|en|pl|ro: string}`. Title by language. A new status needs ua
+- `successful`: `bool`. Counts as a sale
+- `inReports`: `bool`. Counts in reports
+- `sortOrder`: `int`
+
+### horoshop_admin_reports_dashboard
+
+*Reads.* Orders, money, conversion and top products of the current and the previous period, by day. The period is fixed. For other dates use horoshop_orders_get.
+
+## Catalog of the public API
+
+Group `catalog`.
+
+### horoshop_catalog_export
+
+*Reads.* Products of the store. Ask only for the fields that you need. `presence` is the availability, `quantity` is not. `price` is the base price, `discount` is a percent. A characteristic is a text, or a text for each language.
+
+- `expr`: `{parent?: string, parentId?: int|[int], article?: string|[string], displayInShowcase?: 0|1}`. Which products. Without it: all
+- `offset`: `int`
+- `limit`: `int`. Default 100 with includedParams, 20 without. Up to 20000
+- `includedParams`: `[string]`. Only these fields, e.g. article, title, price, presence, images, characteristics, parent, link
+- `excludedParams`: `[string]`. Drop these fields
+- `lite`: `bool`. Default true: without description and marketplace_description
+
+### horoshop_catalog_import
+
+*Deletes or changes many records.* Creates products or changes the ones with the same `article`. A new product needs `title` and `parent`, and it is hidden until display_in_showcase:1 and presence. Characteristics are plain texts by the field names of the category template (horoshop_admin_template_schema). Icons go by title, not by id. `quantity` does not change the stock: horoshop_admin_product_stock_set does.
+
+- `products`: `[object]`. e.g. {article, title:{ua,ru}, price, price_old, discount, currency, presence, parent|{id}, description, short_description, seo_title, seo_description, characteristics:{…}, images:{override,links:[…]}, icons:[…]}
+- `productsFile`: `string`. Absolute path of a JSON file with a list of products, instead of `products`
+- `verbose`: `bool`. Add the whole log of the store
+
+### horoshop_catalog_process_images
+
+*Deletes or changes many records.* Attaches photos that lie on the FTP in /content/import_images/. Names: <article>@<n>.jpg, <article>@gallery_common@<n>.jpg, <article>@gallery_360@<n>.jpg.
+
+- `removePrevImages`: `bool`. true deletes the old photos of these products, forever
+
+### horoshop_icons_export
+
+*Reads.* The stickers of products: id and title.
+
+### horoshop_pages_export
+
+*Reads.* The tree of categories and pages: id, parent, title.
+
+- `parent`: `int`. Only the children of this page id
+
+### horoshop_product_set_import
+
+*Writes.* Creates sets «bought together» or changes the ones with the same `article`.
+
+- `items` (required): `[{article: string, title: any, products: [string], discountPercent?: number, initialPrice?: number, discountedPrice?: number, currency?: string, enabled?: bool, sortOrder?: int}]`
+
+### horoshop_product_set_remove
+
+*Deletes or changes many records.* Deletes sets by their articles. Never touches products.
+
+- `articles` (required): `[string]`. Articles of the sets
+
+### horoshop_list_products
+
+*Reads.* The same as horoshop_catalog_export, with all parameters in one object.
+
+- `filters`: `{expr?: {parent?: string, parentId?: int|[int], article?: string|[string], displayInShowcase?: 0|1}, offset?: int, limit?: int, includedParams?: [string], excludedParams?: [string], lite?: bool}`
+
+### horoshop_get_product
+
+*Reads.* One product by its article, with every field.
+
+- `product_id` (required): `string`. Article
+
+## Customers
+
+Group `customers`.
+
+### horoshop_users_export
+
+*Reads.* Registered customers, the newest first. Most buyers order without an account: they are only in the orders.
+
+- `from`: `string`. Registration date YYYY-MM-DD
+- `to`: `string`. Registration date YYYY-MM-DD
+- `offset`: `int`
+- `limit`: `int`. Default 50
+
+### horoshop_users_import
+
+*Writes.* Creates customers or changes the ones with the same e-mail.
+
+- `users` (required): `[object]`. title and email are required. Also phone, country, city, address, note, newsletter_subscription 0|1, discount_card{discount,active,date_limit,status}; B2B: customer_group_id, balance, balance_currency, manager_id, site_link, company, role
+
+### horoshop_customer_groups_export
+
+*Reads.* Customer groups: price level, visible products, payment and delivery methods.
+
+### horoshop_price_levels_export
+
+*Reads.* Price levels: retail, wholesale and others.
+
+### horoshop_admin_coupons_generate
+
+*Writes.* Makes discount codes in bulk. certificate: a sum of money for one use. coupon: a percent for several uses. The store invents the codes, the answer gives them. The list: horoshop_admin_list entity=coupons.
+
+- `kind` (required): `certificate|coupon`
+- `amount` (required): `number`. Certificate: money. Coupon: percent
+- `count` (required): `int`. How many codes, up to 500000
+- `validUntil` (required): `string`. Last day, YYYY-MM-DD
+- `usesPerCoupon`: `int`. Only for coupon. Default 100
+
+## Cart, delivery and payment
+
+Group `checkout`.
+
+### horoshop_payment_export
+
+*Reads.* The payment methods of the store. The ids are `payment_type.id` of the orders.
+
+### horoshop_payment_methods
+
+*Reads.* The payment systems that Horoshop supports: LiqPay, WayForPay, monobank and others.
+
+### horoshop_delivery_export
+
+*Reads.* The delivery methods of the store: price rules and allowed payment methods. The ids are `delivery_type.id` of the orders.
+
+### horoshop_delivery_types
+
+*Reads.* The delivery types that Horoshop supports.
+
+### horoshop_currency_export
+
+*Reads.* Currencies and exchange rates.
+
+- `iso`: `[string]`. Codes, e.g. UAH, USD
+- `ids`: `[int]`. Currency ids
+- `enabledOnly`: `bool`. Default true. When it is set, iso does not work
+
+### horoshop_admin_checkout_option_set
+
+*Writes.* Shows or hides one way to pay or to deliver at the checkout, and changes its name. The ids: horoshop_payment_export and horoshop_delivery_export.
+
+- `kind` (required): `payment|delivery`
+- `id` (required): `id`
+- `enabled`: `bool`. Buyers see it
+- `titles`: `{ua|ru|en|pl|ro: string}`. Name by language
+
+## Webhooks
+
+Group `webhooks`.
+
+### horoshop_hooks_subscribe
+
+*Writes.* The store sends each event to your address. Up to 5 addresses for one event. Delivery takes about 5 minutes. Needs the plan Pro or higher.
+
+- `event` (required): `order_created|order_paid|order_update|user_signup|user_update|request_call_me|comments_created`
+- `target_url` (required): `string`. Your https address
+
+### horoshop_hooks_unsubscribe
+
+*Writes.* Removes one webhook. The list of webhooks: horoshop_admin_list with entity webhook_subscribers.
+
+- `id` (required): `int`. Id of the subscription
+- `target_url` (required): `string`. Its address
+
+## Storefront
+
+Group `storefront`.
+
+### horoshop_cart_get
+
+*Reads.* The cart of the signed-in panel user, not of a buyer: lines with hashes, sum, discount and coupon. For checks of prices and promotions.
+
+### horoshop_cart_add
+
+*Writes.* Adds to the cart of the signed-in panel user at once. No order is made.
+
+- `product` (required): `id`. Product id of the storefront
+- `quantity`: `int`. Default 1
+- `type`: `string`. Default product
+
+### horoshop_cart_set_quantity
+
+*Writes.* Sets the quantity of one line of the test cart at once.
+
+- `hash` (required): `string`. Hash of a line, from horoshop_cart_get
+- `quantity` (required): `int`. 1 or more
+
+### horoshop_cart_remove
+
+*Writes.* Removes one line of the test cart at once.
+
+- `hash` (required): `string`. Hash of a line, from horoshop_cart_get
+
+### horoshop_cart_apply_coupon
+
+*Writes.* Applies a coupon code to the test cart at once and says whether it works and why not.
+
+- `code` (required): `string`
+
+### horoshop_checkout_inspect
+
+*Reads.* Delivery and payment options and the form fields that a buyer sees for the test cart. An empty cart has no checkout.
+
+## Settings of the store
+
+Group `settings`.
+
+### horoshop_admin_settings_get
+
+*Reads.* The settings of the store by section, by name, or by a search in the settings page of the panel.
+
+- `section`: `tracking|checkout|catalog|brand|social|info|prro`
+- `keys`: `[string]`. Names, e.g. ["showCouponCode"]
+- `fields`: `[string]`. Field names of the panel, e.g. ["extra[timezone]"]
+- `search`: `string`. A word from the page, e.g. «Нова пошта»: gives fields with values
+- `lang`: `ua|ru|en|pl|ro`. Language of the texts. Default: the main one
+- `catalog`: `bool`. Only the list of names and fields
+- `index`: `bool`. Every field of the page with its label, without values
+
+### horoshop_admin_settings_checkout
+
+*Writes.* Changes the order form. Without parameters it shows the values.
+
+- `showEmail`: `bool`. Show the e-mail field
+- `requireEmail`: `bool`. The e-mail is required
+- `requireAuthorization`: `bool`. A known e-mail must sign in
+- `newsletterSubscription`: `bool`. Show the consent to a newsletter
+- `newsletterSubscriptionDefault`: `bool`. The consent is on from the start
+- `showCouponCode`: `bool`. Show the coupon field
+- `showCountries`: `bool`. Show the country field
+- `phoneMask`: `bool`. Phone mask for Ukraine
+- `orderWithoutCallback`: `bool`. Show «Do not call me to confirm»
+- `orderWithoutCallbackDefault`: `bool`. «Do not call» is on from the start
+- `commentFieldExpanded`: `bool`. The comment field is open
+- `quickOrderEnabled`: `bool`. Quick order
+- `quickOrderShowName`: `bool`. Quick order: ask the name
+- `quickOrderShowEmail`: `bool`. Quick order: ask the e-mail
+- `quickOrderPriorityMobile`: `bool`. Quick order goes first on a phone
+
+### horoshop_admin_settings_catalog
+
+*Writes.* Changes how the catalog and the product cards work. Without parameters it shows the values.
+
+- `groupModifications`: `bool`. Group products by variants
+- `useGeneratedTitle`: `bool`. Make titles for variants
+- `compareItems`: `bool`. Comparison of products
+- `allowListView`: `bool`. Products as a list
+- `currencyRoundTo`: `int`. Digits after the point in prices
+- `primarySort`: `string`. First sorting of the catalog
+- `newIconDaysDuration`: `int`. Days with the sticker «New»
+- `accessMultiplicity`: `bool`. Step of the quantity in the cart
+- `accessUnitsOfMeasurement`: `bool`. Units of measurement
+- `accessWholesalePrices`: `bool`. Wholesale prices by quantity
+- `accessMinOrder`: `bool`. Minimal order
+- `useResiduesByStock`: `bool`. Stock accounting
+- `productsSetEnabled`: `bool`. Product sets
+- `giftsEnabled`: `bool`. Gifts
+- `specifyPrice`: `bool`. Button «Ask the price»
+- `digitalProductsEnabled`: `bool`. Digital products
+- `cartAddOpen`: `bool`. Open the cart after a product is added
+- `checkAllParams`: `bool`. Similar products match in all characteristics
+- `hintType`: `string`. Look of the hints for characteristics
+- `mobileCardView`: `bool`. Big tiles on a phone
+- `highlightUnavailableModifications`: `bool`. Mark variants that are out of stock
+- `highlightMissingModifications`: `bool`. Mark variants that do not exist
+- `contentCopyProtection`: `bool`. Protect texts from copying
+- `omnibusPrice`: `bool`. Show the lowest price of 30 days (Omnibus)
+
+### horoshop_admin_settings_brand
+
+*Writes.* Changes the name, the slogan, the text about the store, the time zone. Without parameters it shows the values.
+
+- `siteName`: `string`. Store name
+- `headerSite`: `string`. Common part of page titles
+- `siteDescription`: `string`. Description for social networks
+- `slogan`: `string`. Slogan in the header
+- `copyright`: `string`. Copyright in the footer
+- `aboutStore`: `string`. «About the store» on the home page, HTML
+- `timezone`: `string`. Time zone
+- `multicurrencyEnabled`: `bool`. Several currencies
+- `commentsModeration`: `bool`. Check reviews before they show
+- `onlinePaymentModeration`: `bool`. Check online payments by hand
+- `gmapApiKey`: `string`. Google Maps key
+- `mapCode`: `string`. HTML code of the map
+- `lang`: `ua|ru|en|pl|ro`. Language of the texts. Default: the main one
+
+### horoshop_admin_store_info_set
+
+*Writes.* Changes the address, the working hours and the tabs of the product page: delivery, payment, return, warranty.
+
+- `siteName`: `string`. Store name
+- `address`: `string`. Address
+- `timetable`: `string`. Working hours, e.g. «Пн–Пт 10:00–19:00»
+- `infoDelivery`: `string`. Product page, tab «Доставка», HTML
+- `infoPayment`: `string`. Product page, tab «Оплата», HTML
+- `infoReturn`: `string`. Product page, tab «Повернення», HTML
+- `infoWarranty`: `string`. Product page, tab «Гарантія», HTML
+- `infoConsult`: `string`. Product page, tab «Консультація», HTML
+- `lang`: `ua|ru|en|pl|ro`. Language of the texts. Default: the main one
+
+### horoshop_admin_settings_social_auth
+
+*Writes.* Turns the sign-in buttons on or off. Without parameters it shows the values.
+
+- `facebookAuth`: `bool`. Sign in with Facebook
+- `googleAuth`: `bool`. Sign in with Google
+- `linkedInAuth`: `bool`. Sign in with LinkedIn
+
+### horoshop_admin_settings_tracking
+
+*Writes.* Changes the code that stands on every page. A new value replaces the whole text. Without parameters it shows the values.
+
+- `scriptOnTop`: `string`. Code after the tag <body> on every page
+- `scriptOnBottom`: `string`. Code before </body>
+- `scriptInHead`: `string`. Code inside <head>
+- `ga4Id`: `string`. Id of the GA4 resource
+
+### horoshop_admin_prro_get
+
+*Reads.* The settings of Checkbox (ПРРО). Keys are hidden.
+
+### horoshop_admin_prro_set
+
+*Writes.* Changes the settings of Checkbox (ПРРО). Keys never come back in the answer.
+
+- `enabled`: `bool`. Fiscal receipts on
+- `automaticReceipts`: `bool`. Make receipts automatically
+- `useTax`: `bool`. Send taxes
+- `login`: `string`. Cashier login
+- `password`: `string`. Cashier password
+- `cashboxLicenseKey`: `string`. Licence key of the cash desk
+- `sendCheckOnEmail`: `bool`. Send receipts by e-mail
+- `sendCheckViaSms`: `bool`. Send receipts by SMS
+- `footer`: `string`. Text at the end of a receipt
+- `deliveryTitle`: `string`. Name of the delivery in a receipt
+- `paymentTitle`: `string`. Name of the payment fee in a receipt
+- `deliveryAsProduct`: `bool`. Delivery is a line of the receipt
+- `deliveryArticle`: `string`. Article of the delivery
+- `paymentAsProduct`: `bool`. The fee is a line of the receipt
+- `paymentArticle`: `string`. Article of the fee
+- `deliveryTaxCode`: `string`. Tax code of the delivery
+- `paymentTaxCode`: `string`. Tax code of the fee
+
+### horoshop_admin_store_contacts
+
+*Writes.* Reads the contacts of the header and of the contacts page. With contacts it replaces all rows of one language, so send the full list. Other languages stay.
+
+- `contacts`: `[{type: phone|viber|telegram|whatsapp|email|skype|raw, value: string, display?: string, icon?: auto|ks|vodafone|life|phone}]`. The full new list. Omit to read
+- `lang`: `ua|ru|en|pl|ro`. Default: the main one
+
+### horoshop_admin_tracking_get
+
+*Reads.* Google Tag (GA4, Ads), GTM, Meta Pixel, TikTok, eSputnik, Binotel: on or off, the id, the place in the page. Finds services without an id and ids of a wrong form. Free code is in horoshop_admin_settings_tracking.
+
+- `onlyEnabled`: `bool`. Default false
+
+### horoshop_admin_tracking_set
+
+*Writes.* Turns a service on or off and sets its id. Warns when the id has a wrong form. Does not turn on a service that needs an id and has none.
+
+- `service` (required): `string`. Name or id: GA4, Google Ads, GTM head, GTM noscript, Facebook Pixel, TikTok, eSputnik, Binotel
+- `enabled`: `bool`
+- `identifier`: `string`. G-…, GTM-…, AW-…, the number of the pixel. Empty text clears it
+- `position`: `head|after_body|body_end|1|2|3`. Place of the code in the page
+- `force`: `bool`. true: turn it on without an id
+
+## SEO
+
+Group `seo`.
+
+### horoshop_admin_seo_settings_get
+
+*Reads.* Pagination, canonical and breadcrumbs.
+
+### horoshop_admin_seo_settings_set
+
+*Writes.* Changes the pagination, the canonical and the breadcrumbs of the whole store.
+
+- `paginationCanonicalFirstPage`: `bool`. Canonical of page 2, 3… leads to page 1
+- `paginationNoindex`: `bool`. noindex on page 2, 3…
+- `seoTextWithGetParams`: `bool`. Keep the SEO text on addresses with ?param=
+- `catalogInBreadcrumbs`: `bool`. «Catalog» in the breadcrumbs
+- `brandInBreadcrumbs`: `bool`. The brand in the breadcrumbs of a product
+
+### horoshop_admin_robots_get
+
+*Reads.* The robots.txt that search engines get. Horoshop makes it itself, nobody can edit it.
+
+### horoshop_admin_sitemap_status
+
+*Reads.* The parts of sitemap.xml: how many addresses each one has and when it was made.
+
+### horoshop_admin_sitemap_regenerate
+
+*Writes.* Asks Horoshop to build sitemap.xml now, for example after an import of products. Changes no data.
+
+### horoshop_admin_redirect_list
+
+*Reads.* The 301 redirects: id, old address, new address. `problems` names loops, doubles and redirects that hide a live page. Redirects that only add the last slash are counted, slashes:true lists them.
+
+- `search`: `string`. A part of the old address, the new address or the title
+- `slashes`: `bool`. Also /page → /page/
+- `includeTargets`: `bool`. Also every address of the store with its handler and record
+- `offset`: `int`
+- `limit`: `int`. Default 100
+
+### horoshop_admin_redirect_create
+
+*Writes.* An old address leads to a page of this store with a 301. The whole address counts: /old and /old/ are two redirects, a query too. Capital letters do not matter. Refuses an address that a live page or another redirect has.
+
+- `uri` (required): `string`. The old address
+- `to`: `string`. Address of the page it leads to
+- `handler`: `id`. Instead of `to`, with record: pages (also categories), products, blog, brands, filter_presets
+- `record`: `id`. Id of the page, product…
+- `force`: `bool`. true: write in spite of a conflict
+
+### horoshop_admin_redirect_update
+
+*Writes.* Changes the old address or the target of a redirect. A new target gives a new id.
+
+- `id` (required): `id`. From horoshop_admin_redirect_list
+- `from`: `string`. New old address
+- `to`: `string`. Address of the page it leads to
+- `handler`: `id`. Instead of `to`, with record: pages (also categories), products, blog, brands, filter_presets
+- `record`: `id`. Id of the page, product…
+- `force`: `bool`. true: write in spite of a conflict
+
+### horoshop_admin_redirect_bulk_create
+
+*Writes.* Creates redirects from a list or a file, for example after a move from another platform. The dry run names every conflict. A conflict stops the whole call unless skipConflicts or force.
+
+- `redirects`: `[{from: string, to?: string, handler?: id, record?: id}]`
+- `csvFile`: `string`. Absolute path: old,new in each line; comma, semicolon or tab
+- `payloadFile`: `string`. Absolute path of JSON {"redirects":[…]}
+- `skipConflicts`: `bool`. Create the clean ones, skip the rest
+- `force`: `bool`. true: write in spite of a conflict
+
+### horoshop_admin_redirect_generate_slashes
+
+*Writes.* The generator of the panel for whole sections: type 2 makes /page → /page/ (the usual one, without it /page gives 404), type 1 the other way. It can give existing redirects a new id. The answer shows the difference.
+
+- `handlers` (required): `[id]`. pages, products, blog, brands, filter_presets, files
+- `type` (required): `1|2`
+- `keepEmpty`: `bool`. Keep the rows with an empty address that it leaves
+
+### horoshop_admin_redirect_delete
+
+*Deletes or changes many records.* The old addresses give 404 after that.
+
+- `id`: `id`
+- `ids`: `[id]`
+
+## Design
+
+Group `design`.
+
+### horoshop_admin_design_get
+
+*Reads.* The settings of the theme: colours, fonts, buttons, blocks of the home page, header, footer. Without section it lists the sections. A value {source: db, field_name} lives in the store settings.
+
+- `section`: `string`. common, header, footer, homepage, catalog, product, mobile… or deeper: common.style.button
+
+### horoshop_admin_design_set
+
+*Writes.* Merges a patch into one section: groups are merged, values and lists are replaced. Read the section first. The store builds its styles itself. A change can be taken back with horoshop_admin_design_rollback.
+
+- `section` (required): `string`. Section or a deeper path: common.style
+- `patch` (required): `object`. Only what changes: {"button":{"color":"#fff"}}
+- `recompile`: `bool`. true: build the styles one more time after the save
+
+### horoshop_admin_design_history
+
+*Reads.* The last changes of the design settings with their ids and dates.
+
+- `limit`: `int`. Default 20
+
+### horoshop_admin_design_rollback
+
+*Writes.* Takes one change of the design back by its id from horoshop_admin_design_history. The same call again gives it back.
+
+- `id` (required): `int`. Id of the change
+
+### horoshop_admin_css_get
+
+*Reads.* The CSS that the owner added, for computers and for phones. available:false means that this store or this login has no CSS editor: the CSS is not known, not empty.
+
+### horoshop_admin_css_set
+
+*Writes.* Replaces the CSS for computers or for phones. The side that you do not give stays. Checks brackets and quotes first. Read it before: a value replaces the whole text.
+
+- `desktop`: `string`. Full CSS for computers
+- `mobile`: `string`. Full CSS for phones
+- `force`: `bool`. true: write also when the current CSS reads empty or the check fails
+
+## Any record of the admin panel
+
+Group `records`.
+
+### horoshop_admin_login_check
+
+*Reads.* Checks that the admin panel accepts the login of this store.
+
+### horoshop_admin_entities
+
+*Reads.* Every kind of record in the admin panel, with its name for `entity`.
+
+### horoshop_admin_list
+
+*Reads.* A list of the admin panel: search, filters by column, any page. The store does the filtering, so a search in thousands of rows is fast.
+
+- `entity` (required): `id`. Name or number from horoshop_admin_entities, e.g. coupons, brands, pages, products
+- `search`: `string`. A part of the text
+- `searchColumn`: `string`. Column of the search: its title. Default: the first text column
+- `filters`: `object`. Column title → value. A list for choices, «10..20» for numbers, «2026-12-01..2026-12-31» for dates
+- `parent`: `id`. Only the records under this page
+- `offset`: `int`
+- `limit`: `int`. Default 50
+- `page`: `int`. Page number from 1, instead of offset
+- `perPage`: `int`. Rows on a page
+- `maxRows`: `int`. The same as limit
+- `langStatus`: `bool`. Also say which languages have a text. Up to 30 rows
+
+### horoshop_admin_record_get
+
+*Reads.* The fields of one record: exact field names for horoshop_admin_record_save. Empty fields are only counted. Ask for a part of a big form with `fields`.
+
+- `entity` (required): `id`. Name or number from horoshop_admin_entities, e.g. coupons, brands, pages, products
+- `id` (required): `id`. Record id, or addnew for an empty form
+- `parent`: `id`. Page id, for a new page or article
+- `fields`: `[string]`. Only the fields whose name has one of these parts, e.g. seo_title
+- `options`: `bool`. Add every choice of the select fields
+
+### horoshop_admin_record_save
+
+*Writes.* Sets any fields of any record. Shows «from → to» first. After the save it reads the record again and says what the store did not keep.
+
+- `entity` (required): `id`. Name or number from horoshop_admin_entities, e.g. coupons, brands, pages, products
+- `id` (required): `id`. Record id, or addnew to create
+- `set`: `object`. Exact field name → new value, e.g. {"names[i18n][3][seo_title]":"…"}. 3 ua, 1 ru, 4 en, 5 pl, 6 ro
+- `append`: `object`. Field name → text to add at the end
+- `prepend`: `object`. Field name → text to add at the start
+- `parent`: `id`. Page id, for a new page or article
+- `allowNewFields`: `bool`. Send names that the form does not have
+- `allowPlaceholderLoss`: `bool`. Allow a new text without the words {PRICE}, {title}
+- `verbose`: `bool`. Full long texts in the answer
+
+### horoshop_admin_record_delete
+
+*Deletes or changes many records.* Deletes records forever. Check the plan: it shows what goes away.
+
+- `entity` (required): `id`. Name or number from horoshop_admin_entities, e.g. coupons, brands, pages, products
+- `ids` (required): `[id]`. Record ids
+- `parent`: `id`
+- `withModifications`: `bool`. Products: delete their variants too
+
+## Products in the admin panel
+
+Group `products`.
+
+### horoshop_admin_product_stock_set
+
+*Writes.* Sets the warehouse stock of one product by a warehouse document. `quantity` is safe to repeat, `delta` moves it again each time. catalog_import cannot set stock.
+
+- `article`: `string`. Exact article
+- `productId`: `id`. Record id, instead of article
+- `quantity`: `int`. New stock
+- `delta`: `int`. Change: +5 or -2
+- `warehouse`: `id`. Default: the one the panel selects
+
+### horoshop_admin_products_price_set
+
+*Deletes or changes many records.* Prices by article: `items`, or `articles` with mode absolute|percent|amount. Over 50 products needs confirmProductCount, a change over 50 % needs confirmBigChange. Gives `rollback`.
+
+- `articles`: `[string]`. Articles, exact
+- `items`: `[{article: string, price?: number, priceOld?: number}]`. A price for each article
+- `mode`: `absolute|percent|amount`. With articles. Default absolute
+- `price`: `number`. Mode absolute
+- `percent`: `number`. Mode percent: -10 is 10 % cheaper
+- `amount`: `number`. Mode amount: -50 or 120
+- `priceOld`: `number`. Old price for all. 0 clears it
+- `setPriceOldFromCurrent`: `bool`. Old price := the price of now
+- `roundTo`: `number`. Step for computed prices. Default 0.01
+- `scaleThreshold`: `int`. Ask to confirm above fewer products than 50
+- `changeThresholdPercent`: `number`. Ask to confirm above less than 50 %
+- `confirmProductCount`: `int`. The exact number of products
+- `confirmBigChange`: `bool`
+- `allowMissing`: `bool`. Go on without the articles that do not exist
+
+### horoshop_admin_products_group_edit
+
+*Writes.* The group actions of the product list: show or hide, presence, sticker, countdown, marketplace, copy. `copy` creates products with the article copy_….
+
+- `articles`: `[string]`. Articles, exact
+- `productIds`: `[id]`. Record ids, instead of or with articles
+- `operation` (required): `display|presence|icons|countdown|marketplace|copy`
+- `value`: `bool`. display: show. icons, marketplace: add or remove
+- `presence`: `id`. Status title or id
+- `icon`: `id`. Sticker title or id
+- `marketplace`: `id`. Marketplace title or id
+- `endTime`: `string`. countdown: «YYYY-MM-DD HH:MM» of the store, or ISO with a zone
+- `utcOffsetMinutes`: `int`. Zone of the store for endTime. Default: Kyiv
+- `message`: `object`. countdown: text by language, {"ua":"…"}
+- `copyImages`: `bool`. copy: copy the photo files too
+- `maxProducts`: `int`. Safety limit. Default 500
+
+### horoshop_admin_products_merge
+
+*Deletes or changes many records.* The other products become variants of `main`. The panel has no way to split them again.
+
+- `articles`: `[string]`. Articles, exact
+- `productIds`: `[id]`. Record ids, instead of or with articles
+- `main` (required): `id`. Article or id of the product that stays
+
+### horoshop_admin_export_characteristics
+
+*Reads.* Makes an .xlsx with the characteristics of one product template and gives its link. A new file each time.
+
+- `templateId` (required): `id`. From horoshop_admin_list entity data_templates
+
+### horoshop_admin_price_import_parse
+
+*Reads.* Reads a price file by address: its columns, sample rows, where each column would go, the settings and the suppliers. Changes nothing.
+
+- `url` (required): `string`. Address of the price file (xlsx, xls, csv, xml). The store downloads it, so it must be public
+- `targetSearch`: `string`. Show the fields of a product with these letters
+- `sampleRows`: `int`. Default 5
+
+### horoshop_admin_price_import_run
+
+*Deletes or changes many records.* Imports a price file into the catalog. Look first with price_import_parse. By default new products are created and existing ones updated.
+
+- `url` (required): `string`. Address of the price file (xlsx, xls, csv, xml). The store downloads it, so it must be public
+- `columns`: `[any]`. One target for each column of the file: a field name or value from parse, null to skip. Default: by the headers
+- `settings`: `object`. new, exist, missed, images: values from parse. «doNothing» means: create, update, leave
+- `supplierId`: `id`. Default: the first one
+- `includeFirstRow`: `bool`. The first row is data, not headers
+- `confirm`: `bool`. Needed for a file with more than 50 rows
+- `confirmCatalogWide`: `bool`. Needed when `missed` changes products that are not in the file
+- `maxSteps`: `int`. Default 60
+
+### horoshop_admin_import_images
+
+*Deletes or changes many records.* Adds photos to products by file names: ART.jpg, ART@2.jpg, ART@gallery_common@1.jpg. With keepExistingGallery:false the old photos are removed.
+
+- `files`: `[string]`. Absolute paths
+- `dir`: `string`. Or a folder, not its subfolders
+- `keepExistingGallery`: `bool`. Default true
+
+## Marketplace feeds
+
+Group `feeds`.
+
+### horoshop_admin_feed_list
+
+*Reads.* The feeds of the store: on or off, the public address of each, and whether an enabled one really answers with XML.
+
+- `probe`: `bool`. Open the address of each enabled feed. Default true
+
+### horoshop_admin_feed_set
+
+*Writes.* Switches one feed on or off, or changes the secret part of its address. A new alias breaks the link that the marketplace has.
+
+- `feed` (required): `id`. Feed id, system name (rozetka-feed) or exact title
+- `enabled`: `bool`
+- `alias`: `string`. 4 or more of A-Z a-z 0-9 . _ -
+- `confirm`: `bool`. Needed to change an alias
+
+### horoshop_admin_feed_generate
+
+*Writes.* Builds the XML file of an enabled feed now. The data of the store does not change.
+
+- `feed` (required): `id`. Feed id, system name (rozetka-feed) or exact title
+
+### horoshop_admin_feed_params_get
+
+*Reads.* How presence and condition of products go into one feed, and the values it knows. The feed must be enabled for some feeds.
+
+- `feed` (required): `id`. Feed id, system name (rozetka-feed) or exact title
+
+### horoshop_admin_feed_params_set
+
+*Writes.* Maps a value of the store to a value of the feed, removes a mapping, or sets the two switches of the feed.
+
+- `feed` (required): `id`. Feed id, system name (rozetka-feed) or exact title
+- `action` (required): `map|unmap|flags`
+- `parameter`: `id`. map, unmap: id of the feed value, from params_get
+- `localValueId`: `int`. Id of the value of the store
+- `marketplaceValue`: `string`. Instead of parameter: the value of the feed
+- `multipleLang`: `bool`. flags
+- `useSharedPhotosGallery`: `bool`. flags
+
+### horoshop_admin_feed_categories_get
+
+*Reads.* Categories of the store and their categories in an enabled feed.
+
+- `feed` (required): `id`. Feed id, system name (rozetka-feed) or exact title
+- `full`: `bool`. The raw data of the panel, large
+
+## Direct calls
+
+Group `api`.
+
+### horoshop_auth
+
+*Reads.* Gets a token for the public API and keeps it. The answer never contains the token.
+
+- `force_refresh`: `bool`. Log in again also when the token is alive
+
+### horoshop_call_api
+
+*Writes.* Calls any function of the public API by its name, for functions that have no operation here. Functions that change data show the plan first.
+
+- `function_name` (required): `string`. e.g. catalog/export
+- `params`: `object`. Parameters without the token
+
+## Dictionaries
+
+Group `dictionaries`.
+
+### horoshop_admin_dictionaries
+
+*Reads.* The dictionaries: lists of values behind select fields of products. `key` is what a template field uses.
+
+### horoshop_admin_dictionary_create
+
+*Writes.* A new empty dictionary. Add values with horoshop_admin_dictionary_add_value and `book`.
+
+- `title` (required): `string`. Name
+
+### horoshop_admin_dictionary_rename
+
+*Writes.* Changes the name of a dictionary. Values keep their titles.
+
+- `book`: `id`. Dictionary id
+- `id`: `id`. The same as book
+- `title` (required): `string`. New name
+
+### horoshop_admin_dictionary_delete
+
+*Deletes or changes many records.* Deletes a dictionary with all its values, forever. Needs confirm:true. Refused when products use a value.
+
+- `book`: `id`. Dictionary id
+- `id`: `id`. The same as book
+- `confirm`: `bool`. Must be true to delete
+
+### horoshop_admin_dictionary_values
+
+*Reads.* Value ids and titles in the main language. deletable:false means products use the value.
+
+- `book`: `id`. Dictionary id
+- `id`: `id`. The same as book
+
+### horoshop_admin_dictionary_value_set
+
+*Writes.* Sets the title of a dictionary value per language. Other languages stay. dryRun shows the current titles.
+
+- `book`: `id`. Dictionary id
+- `id`: `id`. The same as book
+- `valueId` (required): `id`. Value id from horoshop_admin_dictionary_values
+- `titles` (required): `{ru|ua|en|pl|ro: string}`. New titles by language
+
+### horoshop_admin_dictionary_add_value
+
+*Writes.* With `book`: adds the value to the dictionary. Or with `characteristic` + `article`: writes it to this product, which creates the value; then it is in use.
+
+- `value` (required): `string`. Text of the value
+- `book`: `id`. Dictionary id, to add without a product
+- `characteristic`: `string`. Field name of the product, as in the catalog export
+- `article`: `string`. Article of the product
+
+### horoshop_admin_dictionary_value_delete
+
+*Deletes or changes many records.* Deletes one value forever. A value that products use stays: the store does not allow it.
+
+- `book`: `id`. Dictionary id
+- `id`: `id`. The same as book
+- `valueId` (required): `id`. Value id from horoshop_admin_dictionary_values
+
+## Product templates
+
+Group `templates`.
+
+### horoshop_admin_product_templates
+
+*Reads.* Templates say which characteristics the products of a category have.
+
+### horoshop_admin_product_template_get
+
+*Reads.* The title and settings of a template. Its fields: horoshop_admin_template_schema.
+
+- `id` (required): `id`. Template id from horoshop_admin_product_templates
+
+### horoshop_admin_product_template_set
+
+*Writes.* Sets fields of the template form, e.g. {"handler[title]":"…"}.
+
+- `id` (required): `id`. Template id from horoshop_admin_product_templates
+- `set` (required): `object`. Form field → value
+
+### horoshop_admin_template_schema
+
+*Reads.* Groups and fields: param id, title, API name, type, dictionary. The catalog API drops a characteristic that is not here. ofVariant: the field belongs to a variant.
+
+- `template` (required): `id`. Template id from horoshop_admin_product_templates
+
+### horoshop_admin_template_param_add
+
+*Writes.* A new characteristic of a template; with paramId changes one and keeps the rest. A select needs `book`.
+
+- `template` (required): `id`. Template id from horoshop_admin_product_templates
+- `group` (required): `id`. Group id from horoshop_admin_template_schema
+- `title` (required): `string`. Label
+- `name` (required): `string`. API name: a-z, 0-9, _
+- `type` (required): `input|select|checkbox|number|textarea|htmlarea`. Field type
+- `book`: `id`. Dictionary: 370 or book_370
+- `multi`: `bool`. Several values, select only
+- `inGrid`: `bool`. Column in the product list
+- `paramId`: `id`. Field to change
+
+### horoshop_admin_template_param_books
+
+*Reads.* The dictionaries a select field can use, as `book_<id>`.
+
+- `template`: `id`. Template id from horoshop_admin_product_templates
+
+### horoshop_admin_template_param_delete
+
+*Deletes or changes many records.* Removes a characteristic. Products of this template lose its values forever.
+
+- `template` (required): `id`. Template id from horoshop_admin_product_templates
+- `paramId` (required): `id`. Field id from horoshop_admin_template_schema
+
+## Languages
+
+Group `languages`.
+
+### horoshop_admin_languages
+
+*Reads.* The languages with their ids, which are on the site, in the panel, and the main one.
+
+### horoshop_admin_language_set
+
+*Writes.* Turns a language on or off and sets its name, currency and noindex. The main language stays on. This changes the whole storefront.
+
+- `id` (required): `id`. Language id or code
+- `site_title`: `string`. Name on the site
+- `enabled`: `0|1`. On the site
+- `is_displayed_in_admin`: `0|1`. Fields in the panel
+- `currency`: `string`. Currency id or code, e.g. PLN
+- `noindex`: `0|1`. Hide from search engines
+
+### horoshop_admin_interface_translation_get
+
+*Reads.* Theme texts of the storefront (buttons, labels, headings of characteristics). The key is the source text, often Russian: no hit by key → searchIn value.
+
+- `search` (required): `string`. A part of the text
+- `searchIn`: `key|value`. Default key
+- `lang`: `ua|ru|en|pl|ro`. Only this language
+- `maxRows`: `int`. Default 100
+
+### horoshop_admin_interface_translation_set
+
+*Writes.* Sets one theme text, by `id` or by exact `key` with `lang`. Keep the words like {PRICE}.
+
+- `id`: `id`. Row id from horoshop_admin_interface_translation_get
+- `key`: `string`. Exact key, with lang
+- `lang`: `ua|ru|en|pl|ro`. Language of the row
+- `value` (required): `string`. New text
+- `allowPlaceholderLoss`: `bool`. Allow a text without the words {PRICE}
+
+## Pages, categories, blog, banners, filters
+
+Group `content`.
+
+### horoshop_admin_page_get
+
+*Reads.* Address, template and texts by language of one page or category. id «addnew» gives the templates for a new one.
+
+- `id` (required): `id`. Id, path like «Каталог / Одяг», or addnew
+- `parent`: `id`
+
+### horoshop_admin_page_seo_set
+
+*Writes.* Title, H1, SEO fields and body of a page or category by language. append/prepend add to the stored text without sending it again.
+
+- `id` (required): `id`. Page or category id
+- `parent`: `id`
+- `langs`: `{ua|ru|en|pl|ro: {title|seo_title|seo_keywords|seo_description|h1|text: string}}`. New values
+- `append`: `{ua|ru|en|pl|ro: {title|seo_title|seo_keywords|seo_description|h1|text: string}}`. Added after the stored value
+- `prepend`: `{ua|ru|en|pl|ro: {title|seo_title|seo_keywords|seo_description|h1|text: string}}`. Added before it
+- `verbose`: `bool`. Also the full stored texts after the save
+- `allowPlaceholderLoss`: `bool`. true: a new text can lose words like {title}
+- `payloadFile`: `string`. Absolute path of a JSON file with long arguments of this call
+
+### horoshop_admin_page_create
+
+*Writes.* Creates an info page with a working address and body, and checks that it opens. Top level texts are Ukrainian, `ru` is Russian.
+
+- `parent`: `id`. Id or path. Default: the home page
+- `title` (required): `string`
+- `slug`: `string`. Default: from the title
+- `seoTitle`: `string`
+- `seoKeywords`: `string`
+- `seoDescription`: `string`
+- `h1`: `string`
+- `text`: `string`. Body HTML
+- `ru`: `{title|seoTitle|seoKeywords|seoDescription|h1|text: string}`
+- `inMenu`: `bool`
+- `template`: `id`. Template id or label. Default: text page
+
+### horoshop_admin_category_create
+
+*Writes.* Creates a category with SEO texts, address, cover and flags, and checks that it opens. Top level texts are Ukrainian, `ru` is Russian.
+
+- `parent` (required): `id`. Id or path of the parent
+- `title` (required): `string`
+- `slug`: `string`. Default: from the title
+- `seoTitle`: `string`
+- `seoKeywords`: `string`
+- `seoDescription`: `string`
+- `h1`: `string`
+- `seoText`: `string`. HTML
+- `ru`: `{title|seoTitle|seoKeywords|seoDescription|h1|seoText: string}`
+- `discount`: `string`. Percent
+- `inPopularMenu`: `bool`
+- `showNav`: `bool`
+- `showPagesOnly`: `bool`. Subcategories only
+- `listView`: `string`
+- `inMenu`: `bool`
+- `template`: `id`. Template id or label. Default: the catalog product template
+- `cover`: `{path|url|base64|filename|contentType: string}`. Picture
+
+### horoshop_admin_category_update
+
+*Writes.* Changes only the given fields of a category: texts, address (the store adds the redirect), flags, cover.
+
+- `id` (required): `id`. Category id
+- `parent`: `id`
+- `title`: `string`
+- `slug`: `string`
+- `seoTitle`: `string`
+- `seoKeywords`: `string`
+- `seoDescription`: `string`
+- `h1`: `string`
+- `seoText`: `string`. HTML
+- `ru`: `{title|seoTitle|seoKeywords|seoDescription|h1|seoText: string}`
+- `discount`: `string`. Percent
+- `inPopularMenu`: `bool`
+- `showNav`: `bool`
+- `showPagesOnly`: `bool`
+- `listView`: `string`
+- `inMenu`: `bool`
+- `cover`: `{path|url|base64|filename|contentType: string}`. New picture
+- `append`: `{seoText?: string, ru?: {seoText?: string}}`. Added after the stored SEO text
+- `prepend`: `{seoText?: string, ru?: {seoText?: string}}`. Added before it
+- `verbose`: `bool`. Also the full stored texts after the save
+- `allowPlaceholderLoss`: `bool`. true: a new text can lose words like {title}
+- `payloadFile`: `string`. Absolute path of a JSON file with long arguments of this call
+
+### horoshop_admin_blog_post_create
+
+*Writes.* Creates an article with texts, date and cover, and checks that it opens. Top level texts are Ukrainian, `ru` is Russian. Published unless active:false.
+
+- `title` (required): `string`
+- `announce`: `string`. Short text of the list
+- `text`: `string`. Body HTML
+- `h1`: `string`
+- `seoTitle`: `string`
+- `seoKeywords`: `string`
+- `seoDescription`: `string`
+- `ru`: `{title|announce|text|h1|seoTitle|seoKeywords|seoDescription: string}`
+- `slug`: `string`. Default: from the title
+- `date`: `string`. YYYY-MM-DD
+- `active`: `bool`. Default true
+- `promo`: `bool`
+- `disallowComments`: `bool`
+- `cover`: `{path|url|base64|filename|contentType: string}`. Cover, about 1200x400. Not WEBP
+- `image`: `{path|url|base64|filename|contentType: string}`. Preview, about 1200x800
+- `rubric`: `id`. Id or path of the section. Default: the blog
+- `parent`: `id`. Same as rubric
+- `payloadFile`: `string`. Absolute path of a JSON file with long arguments of this call
+
+### horoshop_admin_blog_post_update
+
+*Writes.* Changes only the given fields. append/prepend add to the stored body or announce. The article stays in its section unless rubric is given.
+
+- `id` (required): `id`
+- `title`: `string`
+- `announce`: `string`
+- `text`: `string`
+- `h1`: `string`
+- `seoTitle`: `string`
+- `seoKeywords`: `string`
+- `seoDescription`: `string`
+- `ru`: `{title|announce|text|h1|seoTitle|seoKeywords|seoDescription: string}`
+- `slug`: `string`
+- `date`: `string`. YYYY-MM-DD
+- `active`: `bool`
+- `promo`: `bool`
+- `disallowComments`: `bool`
+- `cover`: `{path|url|base64|filename|contentType: string}`. Not WEBP
+- `image`: `{path|url|base64|filename|contentType: string}`
+- `rubric`: `id`. Moves the article
+- `parent`: `id`. Same as rubric
+- `append`: `{text?: string, announce?: string, ru?: {text?: string, announce?: string}}`. Added after the stored text
+- `prepend`: `{text?: string, announce?: string, ru?: {text?: string, announce?: string}}`. Added before it
+- `verbose`: `bool`. Also the full stored texts after the save
+- `allowPlaceholderLoss`: `bool`. true: a new text can lose words like {title}
+- `payloadFile`: `string`. Absolute path of a JSON file with long arguments of this call
+
+### horoshop_admin_banner_create
+
+*Writes.* Creates a banner with a picture in a place of the design. Refuses a place that no page shows. enabled:false keeps it hidden from buyers.
+
+- `section` (required): `banner_line_1|banner_line_2|banner_line_3|top|banner_line_top|banner_line_bottom`. Place in the design
+- `template` (required): `image|image_2x|image_3x|image_big|image_column|image_cover|image_small|image_wide|image_wide2x|image_wide3x|image_wideblock|product|product_big|product_column|product_cover|product_small|product_wide`. Size and form
+- `title` (required): `string`. Name in the panel
+- `path`: `string`. Absolute path of the picture
+- `url`: `string`. Or an https address of it
+- `base64`: `string`. Or its bytes
+- `page`: `id`. Page id or path. Default 1 (home). Empty: all pages
+- `lang`: `int`. Language id of the picture. Default: the main one
+- `alt`: `string`
+- `imageTitle`: `string`
+- `borderColor`: `string`. #rrggbb
+- `link`: `string`. Where a click goes
+- `enabled`: `bool`. Default true
+- `allowInvisibleSection`: `bool`. true: also a place that no page shows
+- `filename`: `string`
+- `contentType`: `string`
+
+### horoshop_admin_indexed_filter_create
+
+*Writes.* Lets search engines index the pages of the chosen filters in one category.
+
+- `title` (required): `string`
+- `page` (required): `id`. Category id or path
+- `filters` (required): `[id]`. Filter ids or names. A wrong one gives the list
+- `enabled`: `bool`. Default true
+
+### horoshop_admin_indexed_filter_update
+
+*Writes.* Changes title, category, filters or the switch of an indexed filter.
+
+- `id` (required): `id`
+- `title`: `string`
+- `page`: `id`
+- `filters`: `[id]`
+- `enabled`: `bool`
+
+### horoshop_admin_filter_preset_create
+
+*Writes.* A page of a category with one filter on, with own address, title and SEO texts. params like «color=8»: the number of the filter value, not the product color id.
+
+- `page` (required): `id`. Category id or path
+- `params` (required): `string`. color=8
+- `slug` (required): `string`
+- `title` (required): `{ua?: string, ru?: string}`. ua is required
+- `seo`: `{ua?: {seoTitle|seoKeywords|seoDescription|seoText|h1: string}, ru?: {seoTitle|seoKeywords|seoDescription|seoText|h1: string}}`
+- `enabled`: `bool`
+- `sortorder`: `int`
+- `aliasParent`: `id`. Id of the address node, when the automatic one is wrong
+
+### horoshop_admin_filter_preset_update
+
+*Writes.* Changes only the given fields of a filter preset. append/prepend add to the stored SEO texts.
+
+- `id` (required): `id`
+- `page`: `id`
+- `params`: `string`
+- `slug`: `string`
+- `title`: `{ua?: string, ru?: string}`
+- `seo`: `{ua?: {seoTitle|seoKeywords|seoDescription|seoText|h1: string}, ru?: {seoTitle|seoKeywords|seoDescription|seoText|h1: string}}`
+- `append`: `{ua?: {seoTitle|seoKeywords|seoDescription|seoText|h1: string}, ru?: {seoTitle|seoKeywords|seoDescription|seoText|h1: string}}`. Added after the stored text
+- `prepend`: `{ua?: {seoTitle|seoKeywords|seoDescription|seoText|h1: string}, ru?: {seoTitle|seoKeywords|seoDescription|seoText|h1: string}}`. Added before it
+- `verbose`: `bool`. Also the full stored texts after the save
+- `allowPlaceholderLoss`: `bool`. true: a new text can lose words like {title}
+- `enabled`: `bool`
+- `sortorder`: `int`
+- `aliasParent`: `id`
+
+### horoshop_admin_upload_image
+
+*Writes.* Without target/field: puts a picture in the file library and gives its url for page texts. With target, or entity+id+field: fills that file field of a record or of the settings. remove:true clears it (library: needs filename). A replaced file is saved on disk first.
+
+- `target`: `header_logo|footer_logo|print_logo|mobile_logo|og_image|favicon|watermark|category_cover|brand_logo|benefit_image|color_icon|filter_color_icon|payment_icon|admin_avatar|customer_avatar|service_file`. A named field. category_cover and record fields need id
+- `entity`: `id`. With `field`: the kind of record
+- `field`: `string`. With `entity` and `id`: the exact name of a file input
+- `id`: `id`. Record or category id
+- `path`: `string`. Absolute path of a local file
+- `url`: `string`. An https address or a data: URI
+- `base64`: `string`. The bytes
+- `filename`: `string`
+- `contentType`: `string`
+- `remove`: `bool`. Delete instead of upload
