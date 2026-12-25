@@ -46,7 +46,8 @@ fn book_of(id: &str, cells: &[String]) -> Book {
 /// Each value is a `tr#bookRow_n`. The tags of these rows close in a wrong order,
 /// so a row is the text up to the next row.
 pub fn parse_values(page: &str) -> Vec<BookValue> {
-    let starts: Vec<usize> = html::tags(page).filter(|t| t.opens("tr") && t.raw_attr("id").is_some_and(|i| i.starts_with("bookRow_"))).map(|t| t.start).collect();
+    let starts: Vec<usize> =
+        html::tags(page).filter(|t| t.opens("tr") && t.raw_attr("id").is_some_and(|i| i.starts_with("bookRow_"))).map(|t| t.start).collect();
     starts
         .iter()
         .enumerate()
@@ -95,7 +96,8 @@ impl Admin {
     /// Checks the titles (and saves them when not `dry`). `value` is `addnew` for a new one.
     /// `titles` are pairs of a language number and a text.
     pub async fn book_value_save(&self, book: &str, value: &str, titles: &[(u8, String)], dry: bool) -> Result<()> {
-        let mut f: Vec<(String, String)> = [("action", "save"), ("id", value), ("book", book), ("checkcode", CHECKCODE)].map(|(k, v)| (k.to_string(), v.to_string())).to_vec();
+        let mut f: Vec<(String, String)> =
+            [("action", "save"), ("id", value), ("book", book), ("checkcode", CHECKCODE)].map(|(k, v)| (k.to_string(), v.to_string())).to_vec();
         f.extend(titles.iter().map(|(l, t)| (format!("names[title][{l}]"), t.clone())));
         let mut check = vec![("load".to_string(), "saveBookValue".to_string())];
         check.extend(f.iter().cloned());

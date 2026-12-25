@@ -17,12 +17,6 @@ pub struct Row {
     pub source: Option<String>,
 }
 
-impl Row {
-    pub fn input(&self, name: &str) -> Option<&str> {
-        self.inputs.iter().find(|(n, _)| n == name).map(|(_, v)| v.as_str())
-    }
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Pager {
     pub from: usize,
@@ -143,7 +137,8 @@ pub fn columns(src: &str) -> Vec<Column> {
     let mut out: Vec<Column> = Vec::new();
     for seg in split_headers(src) {
         // The sorting links come first, so look for the control of the filter.
-        let control = seg.match_indices("dataGridControl(").map(|(at, _)| quoted(&seg[at..]).take(4).collect::<Vec<_>>()).find(|a| a.first() == Some(&"filter"));
+        let control =
+            seg.match_indices("dataGridControl(").map(|(at, _)| quoted(&seg[at..]).take(4).collect::<Vec<_>>()).find(|a| a.first() == Some(&"filter"));
         let Some([_, _, kind, param]) = control.as_deref() else { continue };
         if param.is_empty() || out.iter().any(|c| c.param == *param) {
             continue;
@@ -165,9 +160,7 @@ pub fn headers(src: &str) -> Vec<String> {
 /// between two `<th` is always one column.
 fn split_headers(src: &str) -> impl Iterator<Item = &str> {
     let starts: Vec<usize> = html::tags(src).filter(|t| t.opens("th")).map(|t| t.start).collect();
-    let end = html::tags(src)
-        .find(|t| t.opens("tr") && t.raw_attr("id").is_some_and(|id| id.starts_with("dataGridRow_")))
-        .map_or(src.len(), |t| t.start);
+    let end = html::tags(src).find(|t| t.opens("tr") && t.raw_attr("id").is_some_and(|id| id.starts_with("dataGridRow_"))).map_or(src.len(), |t| t.start);
     (0..starts.len()).map(move |i| {
         let stop = starts.get(i + 1).copied().unwrap_or(end).max(starts[i]);
         &src[starts[i]..stop]
@@ -209,7 +202,11 @@ pub fn columns_json(cols: &[Column]) -> Value {
 pub fn columns_from(v: &Value) -> Vec<Column> {
     let text = |v: &Value| v.as_str().unwrap_or("").to_string();
     let options = |v: &Value| v.as_array().into_iter().flatten().map(|o| (text(&o[0]), text(&o[1]))).collect();
-    v.as_array().into_iter().flatten().map(|c| Column { param: text(&c[0]), label: text(&c[1]), kind: text(&c[2]), active: false, options: options(&c[3]) }).collect()
+    v.as_array()
+        .into_iter()
+        .flatten()
+        .map(|c| Column { param: text(&c[0]), label: text(&c[1]), kind: text(&c[2]), active: false, options: options(&c[3]) })
+        .collect()
 }
 
 /// Rows as JSON for an answer: the id and the cells under the names of the columns.
@@ -250,8 +247,9 @@ mod tests {
         assert_eq!(r.len(), 2);
         assert_eq!((r[0].id.as_str(), r[0].code.as_deref()), ("536", Some("ART-1")));
         assert_eq!(r[0].cells, ["ART-1", "299.00", "", ""]);
-        assert_eq!((r[0].input("price"), r[0].input("show")), (Some("299.00"), Some("1")));
-        assert_eq!((r[1].code.as_deref(), r[1].input("show")), (Some("ART&2 in"), Some("0")));
+        let input = |n: usize, name: &str| r[n].inputs.iter().find(|(k, _)| k == name).map(|(_, v)| v.as_str());
+        assert_eq!((input(0, "price"), input(0, "show")), (Some("299.00"), Some("1")));
+        assert_eq!((r[1].code.as_deref(), input(1, "show")), (Some("ART&2 in"), Some("0")));
     }
 
     #[test]

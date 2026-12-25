@@ -69,7 +69,13 @@ impl Admin {
     }
 
     pub async fn styles_put(&self, s: &Styles) -> Result<()> {
-        let f = [("load", "saveStyles"), ("type", "client"), ("content[desktop]", s.desktop.as_str()), ("content[mobile]", s.mobile.as_str()), ("checkcode", CHECKCODE)];
+        let f = [
+            ("load", "saveStyles"),
+            ("type", "client"),
+            ("content[desktop]", s.desktop.as_str()),
+            ("content[mobile]", s.mobile.as_str()),
+            ("checkcode", CHECKCODE),
+        ];
         self.post_form("/adminLegacy/js/lookup.php", &f).await?.done("The CSS was not saved")?;
         self.build_styles("clients").await
     }
@@ -81,7 +87,10 @@ impl Admin {
         let words = if r.body.is_null() { html::text(&r.text) } else { r.message() };
         let failed = r.http >= 400 || r.status == "ERROR" || words.to_lowercase().contains("error");
         if failed {
-            return Err(Error::new(Kind::Rejected, format!("The store did not build the styles: HTTP {} {}", r.http, words.chars().take(300).collect::<String>())));
+            return Err(Error::new(
+                Kind::Rejected,
+                format!("The store did not build the styles: HTTP {} {}", r.http, words.chars().take(300).collect::<String>()),
+            ));
         }
         Ok(())
     }
@@ -100,7 +109,11 @@ pub fn at<'a>(design: &'a Value, path: &str) -> Result<&'a Value> {
         v = next.ok_or_else(|| {
             let has: Vec<String> = v.as_object().map(|m| m.keys().filter(|k| *k != "payment").cloned().collect()).unwrap_or_default();
             let place = if done.is_empty() { "The design".to_string() } else { format!("«{}»", done.join(".")) };
-            not_found(format!("{place} has no «{key}»")).hint(if has.is_empty() { "It is a value, not a group".into() } else { format!("It has: {}", has.join(", ")) })
+            not_found(format!("{place} has no «{key}»")).hint(if has.is_empty() {
+                "It is a value, not a group".into()
+            } else {
+                format!("It has: {}", has.join(", "))
+            })
         })?;
         done.push(key);
     }
@@ -193,7 +206,12 @@ mod tests {
 
     #[test]
     fn css_with_a_hole_is_found() {
-        for good in ["", ".a > .b { color: red; }\n/* } */ @media (max-width: 9px) { a::after { content: '}\\''; } }", "a { background: url(//x.ua/i.png); } // it's fine\n", "a{background:url(https://x.ua)}"] {
+        for good in [
+            "",
+            ".a > .b { color: red; }\n/* } */ @media (max-width: 9px) { a::after { content: '}\\''; } }",
+            "a { background: url(//x.ua/i.png); } // it's fine\n",
+            "a{background:url(https://x.ua)}",
+        ] {
             assert_eq!(check_css(good), Ok(()), "{good}");
         }
         assert!(check_css("a {\n color: red;\n").unwrap_err().contains("line 1"));

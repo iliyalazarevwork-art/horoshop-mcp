@@ -168,7 +168,8 @@ fn show(o: &Order) -> Result<Value> {
     }
     let statuses = o.statuses();
     let active = statuses.iter().find(|s| s.active);
-    let lines: Vec<Value> = o.lines().iter().map(|l| json!({ "article": l.article, "title": l.title, "price": l.price, "quantity": l.quantity, "sum": l.sum })).collect();
+    let lines: Vec<Value> =
+        o.lines().iter().map(|l| json!({ "article": l.article, "title": l.title, "price": l.price, "quantity": l.quantity, "sum": l.sum })).collect();
     Ok(json!({
         "adminId": o.id.to_string(),
         "orderId": o.number,
@@ -382,7 +383,11 @@ async fn change_status(c: &Ctx, a: &Args, order: &Order, status: i64) -> Result<
         out["dryRun"] = json!(true);
         out["lines"] = json!(ordered(order).iter().map(|(a, n)| json!({ "article": a, "quantity": n })).collect::<Vec<_>>());
         if status == CANCELLED {
-            out["warning"] = json!(if back == Some(true) { "Status 4 is final. The goods go back on stock" } else { "Status 4 is final. The goods stay written off for good" });
+            out["warning"] = json!(if back == Some(true) {
+                "Status 4 is final. The goods go back on stock"
+            } else {
+                "Status 4 is final. The goods stay written off for good"
+            });
             if !accounting(c).await? {
                 out["stockNote"] = json!("Stock accounting is off in this store, so there is no stock to return");
             }
@@ -460,7 +465,11 @@ async fn delete(c: &Ctx, a: &Args) -> Result<Value> {
         if let Some(o) = order {
             out["lines"] = json!(ordered(o).iter().map(|(a, n)| json!({ "article": a, "quantity": n })).collect::<Vec<_>>());
         }
-        out["warning"] = json!(if order.is_some() { "No way back. The goods of the order return to stock" } else { "No way back. A cancelled order returns nothing to stock" });
+        out["warning"] = json!(if order.is_some() {
+            "No way back. The goods of the order return to stock"
+        } else {
+            "No way back. A cancelled order returns nothing to stock"
+        });
         return Ok(out);
     }
     let (stock, note) = match order {
@@ -508,7 +517,7 @@ fn status_edit(a: &Args) -> Result<Edit> {
     let mut e = Edit::default();
     for (lang, title) in a.obj("titles").unwrap_or_default().0 {
         let field = format!("names[i18n][{}][title]", lang_index(&lang)?);
-        e.named(&format!("title.{lang}"), &field, title.as_str().unwrap_or_default());
+        e.named(format!("title.{lang}"), field, title.as_str().unwrap_or_default());
     }
     for (param, field) in [("successful", "names[is_successful]"), ("inReports", "names[include_in_reports]")] {
         if let Some(v) = a.bool(param) {
@@ -567,7 +576,11 @@ fn period(reports: &[&Value], top: usize) -> Value {
     };
     let products = |name: &str| -> Vec<Value> {
         // A period without sales has one empty row.
-        rows(name).filter(|r| r["article"] != "").take(top).map(|r| Value::Object(take(r, &["article", "title", "ordersQuantity", "productQuantity", "quantity", "sum"]))).collect()
+        rows(name)
+            .filter(|r| r["article"] != "")
+            .take(top)
+            .map(|r| Value::Object(take(r, &["article", "title", "ordersQuantity", "productQuantity", "quantity", "sum"])))
+            .collect()
     };
     let range = report("orders").map(|r| r["filters"]["dateRange"]["condition"].clone()).unwrap_or_default();
     let day = |k: &str| range[k].as_str().and_then(|d| d.get(..10)).map(String::from);

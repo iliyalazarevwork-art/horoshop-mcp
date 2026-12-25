@@ -57,7 +57,9 @@ fn safe(name: &str, v: &Value) -> Value {
 
 fn check_section(section: &str) -> Result<()> {
     if section.split('.').next() == Some(HIDDEN) {
-        return Err(bad_args("The section «payment» holds the keys of payment systems, it is closed here").hint("Payment options: horoshop_admin_checkout_option_set"));
+        return Err(
+            bad_args("The section «payment» holds the keys of payment systems, it is closed here").hint("Payment options: horoshop_admin_checkout_option_set")
+        );
     }
     Ok(())
 }
@@ -105,7 +107,8 @@ async fn set(c: &Ctx, a: &Args) -> Result<Value> {
     let mut changes = Vec::new();
     diff(group, &patch, section, &mut changes);
     let name = |p: &str| p.rsplit('.').next().unwrap_or("").to_string();
-    let rows: Vec<Value> = changes.iter().map(|(p, was, new)| json!({ "path": p, "from": shown(&safe(&name(p), was)), "to": shown(&safe(&name(p), new)) })).collect();
+    let rows: Vec<Value> =
+        changes.iter().map(|(p, was, new)| json!({ "path": p, "from": shown(&safe(&name(p), was)), "to": shown(&safe(&name(p), new)) })).collect();
     let mut out = json!({ "changes": rows });
     let new: Vec<&str> = changes.iter().filter(|(_, was, _)| was.is_null()).map(|(p, ..)| p.as_str()).collect();
     if !new.is_empty() {
@@ -173,7 +176,13 @@ async fn rollback(c: &Ctx, a: &Args) -> Result<Value> {
         diff(&before[k], v, k, &mut changes);
     }
     let name = |p: &str| p.rsplit('.').next().unwrap_or("").to_string();
-    out["changes"] = json!(changes.iter().take(50).map(|(p, was, new)| json!({ "path": p, "from": shown(&safe(&name(p), was)), "to": shown(&safe(&name(p), new)) })).collect::<Vec<_>>());
+    out["changes"] = json!(
+        changes
+            .iter()
+            .take(50)
+            .map(|(p, was, new)| json!({ "path": p, "from": shown(&safe(&name(p), was)), "to": shown(&safe(&name(p), new)) }))
+            .collect::<Vec<_>>()
+    );
     out["change"] = find(&now.0).as_ref().map(entry).unwrap_or_default();
     if changes.is_empty() {
         return Err(Error::new(Kind::NotSaved, "The store answered OK, but the design is the same").details(out));
@@ -198,7 +207,8 @@ async fn css_set(c: &Ctx, a: &Args) -> Result<Value> {
     if sides.iter().all(|(_, v)| v.is_none()) {
         return Err(bad_args("Pass desktop or mobile"));
     }
-    let now = c.admin().styles().await?.ok_or_else(|| rejected("This store or this login has no CSS editor, so the current CSS is not known. Nothing is written"))?;
+    let now =
+        c.admin().styles().await?.ok_or_else(|| rejected("This store or this login has no CSS editor, so the current CSS is not known. Nothing is written"))?;
     let (mut changes, mut blocked) = (Vec::new(), Vec::new());
     for (name, wanted) in sides {
         let Some(css) = wanted else { continue };
@@ -232,7 +242,8 @@ async fn css_set(c: &Ctx, a: &Args) -> Result<Value> {
     c.admin().styles_put(&new).await?;
     let after = c.admin().styles().await?.unwrap_or_default();
     if !same(&after.desktop, &new.desktop) || !same(&after.mobile, &new.mobile) {
-        return Err(Error::new(Kind::NotSaved, "The store did not keep the CSS").details(json!({ "desktopBytes": after.desktop.len(), "mobileBytes": after.mobile.len() })));
+        return Err(Error::new(Kind::NotSaved, "The store did not keep the CSS")
+            .details(json!({ "desktopBytes": after.desktop.len(), "mobileBytes": after.mobile.len() })));
     }
     out["saved"] = json!(true);
     Ok(out)
@@ -244,7 +255,8 @@ mod tests {
 
     #[test]
     fn keys_do_not_leave_the_design() {
-        let v = safe("x", &json!({ "a": { "api_key": "secret-value" }, "novaposhta": [{ "token": "" }], "color": "#fff", "key_db": { "field_name": "np_key" } }));
+        let v =
+            safe("x", &json!({ "a": { "api_key": "secret-value" }, "novaposhta": [{ "token": "" }], "color": "#fff", "key_db": { "field_name": "np_key" } }));
         assert!(!v.to_string().contains("secret-value"));
         assert_eq!((&v["color"], &v["novaposhta"][0]["token"]), (&json!("#fff"), &json!("")));
         assert!(check_section("payment.liqPay").is_err() && check_section("common").is_ok());

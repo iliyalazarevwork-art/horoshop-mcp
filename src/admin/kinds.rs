@@ -57,10 +57,7 @@ const USE_SETTINGS: Delete = Delete::No("The store has one record of settings, i
 
 pub const ALL: &[Kind] = &[
     Kind { delete: Delete::Tree, ..k(PAGES, "pages", "pages", "Сторінки й категорії") },
-    Kind {
-        hold: &["names[presence]", "names[countdown_end_time]"],
-        ..k(PRODUCTS, "h_products", "products", "Товари")
-    },
+    Kind { hold: &["names[presence]", "names[countdown_end_time]"], ..k(PRODUCTS, "h_products", "products", "Товари") },
     // The form shows the first rubric, not the rubric of the article.
     Kind { hold: &["names[parent]"], ..k(BLOG, "h_news", "blog_posts", "Статті блогу й новини") },
     Kind {
@@ -109,7 +106,9 @@ pub const ALL: &[Kind] = &[
     k(438, "h_installments_payment", "installment_terms", "Оплата частинами: терміни"),
     k(447, "h_monobank_installments_payment", "monobank_installment_terms", "monobank: покупка частинами"),
     k(449, "h_checkbox_taxes", "checkbox_taxes", "Checkbox: податкові ставки"),
-    Kind { menu: Some("settings_vchasno_payment_types"), ..k(458, "h_vchasno_payment_types", "vchasno_payment", "Вчасно.Каса: способи оплати") },
+    Kind {
+        menu: Some("settings_vchasno_payment_types"), ..k(458, "h_vchasno_payment_types", "vchasno_payment", "Вчасно.Каса: способи оплати")
+    },
     k(7, "admins", "admins", "Користувачі адмінки"),
     Kind {
         editor: Editor::Single("/adminLegacy/utils/site_settings.php"),
@@ -182,7 +181,9 @@ impl Admin {
         let Some(name) = kind.menu else { return Ok(kind.handler) };
         let ask = async {
             let menu = self.core(Req::get_json("/core-api/admin/navigation")).await?;
-            in_menu(&menu, name).map(Value::from).ok_or_else(|| Error::new(ErrorKind::NotFound, format!("The menu of this store has no section «{}»", kind.title)))
+            in_menu(&menu, name)
+                .map(Value::from)
+                .ok_or_else(|| Error::new(ErrorKind::NotFound, format!("The menu of this store has no section «{}»", kind.title)))
         };
         let v = self.memo.fact(&format!("handler-{name}"), DAY, ask).await?;
         Ok(v.as_u64().and_then(|n| u32::try_from(n).ok()).unwrap_or(kind.handler))

@@ -174,13 +174,15 @@ async fn values(c: &Ctx, a: &Args) -> Result<Value> {
     Ok(json!({ "book": id, "total": values.len(), "values": values.iter().map(value_json).collect::<Vec<_>>() }))
 }
 
-/// The titles of the editor, by the number of the language.
-fn titles_of(form: &crate::admin::Form) -> Vec<(u8, String)> {
+/// Titles by the number of the language.
+type Titles = Vec<(u8, String)>;
+
+fn titles_of(form: &crate::admin::Form) -> Titles {
     LANGS.iter().filter_map(|(_, i)| Some((*i, form.get(&format!("names[title][{i}]"))?.to_string()))).collect()
 }
 
 /// Puts the wanted texts over the current ones. Gives all titles and the changes.
-fn merge(now: &[(u8, String)], wanted: &Map<String, Value>) -> Result<(Vec<(u8, String)>, Vec<Value>)> {
+fn merge(now: &[(u8, String)], wanted: &Map<String, Value>) -> Result<(Titles, Vec<Value>)> {
     let (mut all, mut changes) = (now.to_vec(), Vec::new());
     for (code, v) in wanted {
         let index = lang_index(code)?;

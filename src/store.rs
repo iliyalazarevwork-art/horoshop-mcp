@@ -14,8 +14,6 @@ pub struct Store {
     pub http: Http,
     pub api: Api,
     pub admin: Admin,
-    pub opts: Arc<Options>,
-    pub memo: Arc<Memo>,
     /// Tokens, sessions and snapshots of this store. Only the user can read them.
     pub dir: PathBuf,
 }
@@ -28,10 +26,8 @@ impl Store {
         Ok(Self {
             name: conf.name.clone(),
             api: Api::new(http.clone(), conf.clone(), &dir),
-            admin: Admin::new(http.clone(), conf, opts.clone(), memo.clone(), &dir),
+            admin: Admin::new(http.clone(), conf, opts, memo, &dir),
             http,
-            opts,
-            memo,
             dir,
         })
     }

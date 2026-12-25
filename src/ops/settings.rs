@@ -156,7 +156,8 @@ const SEO: &[Setting] = &[
     s("brandInBreadcrumbs", "extra[show_brand_in_breadcrumbs]", Switch, "The brand in the breadcrumbs of a product"),
 ];
 
-const SECTIONS: &[(&str, &[Setting])] = &[("tracking", TRACKING), ("checkout", CHECKOUT), ("catalog", CATALOG), ("brand", BRAND), ("social", SOCIAL), ("info", INFO), ("prro", FISCAL)];
+const SECTIONS: &[(&str, &[Setting])] =
+    &[("tracking", TRACKING), ("checkout", CHECKOUT), ("catalog", CATALOG), ("brand", BRAND), ("social", SOCIAL), ("info", INFO), ("prro", FISCAL)];
 
 const LANG_PARAM: Param = opt("lang", LANG, "Language of the texts. Default: the main one");
 
@@ -204,21 +205,42 @@ pub const OPS: &[Op] = &[
             opt("fields", T::List(&T::Str), "Field names of the panel, e.g. [\"extra[timezone]\"]"), opt("search", T::Str, "A word from the page, e.g. «Нова пошта»: gives fields with values"),
             LANG_PARAM, opt("catalog", T::Bool, "Only the list of names and fields"), opt("index", T::Bool, "Every field of the page with its label, without values"),
         ], get),
-    Op { params: &CHECKOUT_P, ..op!(Write "horoshop_admin_settings_checkout", "Checkout settings", "Changes the order form. Without parameters it shows the values.",
-        "оформлення замовлення оформление заказа email купон телефон маска швидке быстрый заказ", [], checkout) },
-    Op { params: &CATALOG_P, ..op!(Write "horoshop_admin_settings_catalog", "Catalog settings", "Changes how the catalog and the product cards work. Without parameters it shows the values.",
-        "каталог сортування сортировка залишки остатки подарунки комплекти опт порівняння", [], catalog) },
-    Op { params: &BRAND_P, ..op!(Write "horoshop_admin_settings_brand", "Store name and texts", "Changes the name, the slogan, the text about the store, the time zone. Without parameters it shows the values.",
-        "назва название магазину слоган копірайт часовий пояс про магазин модерація відгуків", [], brand) },
-    Op { params: &INFO_P, ..op!(Write "horoshop_admin_store_info_set", "Address, hours and product tabs", "Changes the address, the working hours and the tabs of the product page: delivery, payment, return, warranty.",
-        "адреса адрес графік график роботи вкладки товару доставка оплата повернення гарантія", [], info) },
-    Op { params: &SOCIAL_P, ..op!(Write "horoshop_admin_settings_social_auth", "Sign-in with social networks", "Turns the sign-in buttons on or off. Without parameters it shows the values.",
-        "вхід через google facebook авторизація соцмережі", [], social) },
-    Op { params: &TRACKING_P, ..op!(Write "horoshop_admin_settings_tracking", "Scripts of the store", "Changes the code that stands on every page. A new value replaces the whole text. Without parameters it shows the values.",
-        "скрипти скрипты код head body аналітика gtm віджет", [], tracking) },
+    Op {
+        params: &CHECKOUT_P,
+        ..op!(Write "horoshop_admin_settings_checkout", "Checkout settings", "Changes the order form. Without parameters it shows the values.",
+        "оформлення замовлення оформление заказа email купон телефон маска швидке быстрый заказ", [], checkout)
+    },
+    Op {
+        params: &CATALOG_P,
+        ..op!(Write "horoshop_admin_settings_catalog", "Catalog settings", "Changes how the catalog and the product cards work. Without parameters it shows the values.",
+        "каталог сортування сортировка залишки остатки подарунки комплекти опт порівняння", [], catalog)
+    },
+    Op {
+        params: &BRAND_P,
+        ..op!(Write "horoshop_admin_settings_brand", "Store name and texts", "Changes the name, the slogan, the text about the store, the time zone. Without parameters it shows the values.",
+        "назва название магазину слоган копірайт часовий пояс про магазин модерація відгуків", [], brand)
+    },
+    Op {
+        params: &INFO_P,
+        ..op!(Write "horoshop_admin_store_info_set", "Address, hours and product tabs", "Changes the address, the working hours and the tabs of the product page: delivery, payment, return, warranty.",
+        "адреса адрес графік график роботи вкладки товару доставка оплата повернення гарантія", [], info)
+    },
+    Op {
+        params: &SOCIAL_P,
+        ..op!(Write "horoshop_admin_settings_social_auth", "Sign-in with social networks", "Turns the sign-in buttons on or off. Without parameters it shows the values.",
+        "вхід через google facebook авторизація соцмережі", [], social)
+    },
+    Op {
+        params: &TRACKING_P,
+        ..op!(Write "horoshop_admin_settings_tracking", "Scripts of the store", "Changes the code that stands on every page. A new value replaces the whole text. Without parameters it shows the values.",
+        "скрипти скрипты код head body аналітика gtm віджет", [], tracking)
+    },
     op!(Read "horoshop_admin_prro_get", "Fiscal receipts: read", "The settings of Checkbox (ПРРО). Keys are hidden.", "прро чек checkbox фіскалізація касса", [], prro_get),
-    Op { params: &FISCAL_P, ..op!(Write "horoshop_admin_prro_set", "Fiscal receipts: change", "Changes the settings of Checkbox (ПРРО). Keys never come back in the answer.",
-        "прро чек checkbox фіскалізація касса", [], prro_set) },
+    Op {
+        params: &FISCAL_P,
+        ..op!(Write "horoshop_admin_prro_set", "Fiscal receipts: change", "Changes the settings of Checkbox (ПРРО). Keys never come back in the answer.",
+        "прро чек checkbox фіскалізація касса", [], prro_set)
+    },
 ];
 
 pub mod seo {
@@ -227,8 +249,11 @@ pub mod seo {
 
     pub const OPS: &[Op] = &[
         op!(Read "horoshop_admin_seo_settings_get", "SEO switches: read", "Pagination, canonical and breadcrumbs.", "seo пагінація canonical noindex хлібні крошки", [], seo_get),
-        Op { params: &SEO_P, ..op!(Write "horoshop_admin_seo_settings_set", "SEO switches: change", "Changes the pagination, the canonical and the breadcrumbs of the whole store.",
-            "seo пагінація canonical noindex хлібні крошки", [], seo_set) },
+        Op {
+            params: &SEO_P,
+            ..op!(Write "horoshop_admin_seo_settings_set", "SEO switches: change", "Changes the pagination, the canonical and the breadcrumbs of the whole store.",
+            "seo пагінація canonical noindex хлібні крошки", [], seo_set)
+        },
     ];
 }
 
@@ -398,7 +423,9 @@ fn any_language(name: &str) -> String {
 
 async fn get(c: &Ctx, a: &Args) -> Result<Value> {
     if a.flag("catalog") {
-        let one = |(section, list): &(&str, &[Setting])| (section.to_string(), json!(list.iter().map(|s| (s.key.to_string(), json!(any_language(&s.name(0))))).collect::<Map<_, _>>()));
+        let one = |(section, list): &(&str, &[Setting])| {
+            (section.to_string(), json!(list.iter().map(|s| (s.key.to_string(), json!(any_language(&s.name(0))))).collect::<Map<_, _>>()))
+        };
         return Ok(Value::Object(SECTIONS.iter().map(one).collect()));
     }
     let (code, lang) = language(c, a).await?;
@@ -442,7 +469,8 @@ async fn search(c: &Ctx, words: &str, lang: u8) -> Result<Value> {
     let words = words.trim().to_lowercase();
     let mut list = lines(&src);
     let known: Vec<String> = list.iter().flat_map(|l| l.fields.clone()).collect();
-    let mut rest: Vec<String> = f.names().into_iter().filter(|n| n.starts_with("extra[") && !n.contains("[contacts_data]")).map(any_language).filter(|n| !known.contains(n)).collect();
+    let mut rest: Vec<String> =
+        f.names().into_iter().filter(|n| n.starts_with("extra[") && !n.contains("[contacts_data]")).map(any_language).filter(|n| !known.contains(n)).collect();
     rest.dedup();
     list.push(Line { group: "Fields without a label".into(), label: String::new(), fields: rest });
     let hit = |l: &Line| [&l.group, &l.label].iter().any(|t| t.to_lowercase().contains(&words)) || l.fields.iter().any(|n| n.to_lowercase().contains(&words));
@@ -457,7 +485,9 @@ async fn search(c: &Ctx, words: &str, lang: u8) -> Result<Value> {
             rows.push(row);
         }
     }
-    Ok(json!({ "count": rows.len(), "fields": rows, "hint": "Change them with horoshop_admin_record_save, entity site_settings, id 1. [*] is the language: 3 ua, 1 ru, 4 en, 5 pl, 6 ro" }))
+    Ok(
+        json!({ "count": rows.len(), "fields": rows, "hint": "Change them with horoshop_admin_record_save, entity site_settings, id 1. [*] is the language: 3 ua, 1 ru, 4 en, 5 pl, 6 ro" }),
+    )
 }
 
 #[cfg(test)]

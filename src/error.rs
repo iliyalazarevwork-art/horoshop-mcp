@@ -65,7 +65,8 @@ pub struct Error {
     pub kind: Kind,
     pub message: String,
     pub hint: Option<String>,
-    pub details: Option<Value>,
+    /// In a box: an error travels through every function, so it must be small.
+    pub details: Option<Box<Value>>,
 }
 
 impl Error {
@@ -79,7 +80,7 @@ impl Error {
     }
 
     pub fn details(mut self, details: Value) -> Self {
-        self.details = Some(details);
+        self.details = Some(Box::new(details));
         self
     }
 
@@ -89,7 +90,7 @@ impl Error {
             e["hint"] = json!(h);
         }
         if let Some(d) = &self.details {
-            e["details"] = d.clone();
+            e["details"] = (**d).clone();
         }
         json!({ "error": e })
     }

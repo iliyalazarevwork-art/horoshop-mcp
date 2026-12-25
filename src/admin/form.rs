@@ -5,7 +5,7 @@
 
 use crate::error::{Result, unexpected};
 use crate::html::{self, Tag};
-use crate::net::{File, Multipart, form_encode};
+use crate::net::{File, Multipart};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FieldKind {
@@ -37,7 +37,6 @@ pub struct Choice {
 #[derive(Debug, Clone)]
 pub struct Select {
     pub name: String,
-    pub multiple: bool,
     pub options: Vec<Choice>,
 }
 
@@ -45,7 +44,6 @@ pub struct Select {
 pub struct Check {
     pub name: String,
     pub value: String,
-    pub on: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -120,8 +118,7 @@ impl Form {
     }
 
     fn collect(&mut self, src: &str) {
-        let mut it = html::tags(src);
-        while let Some(t) = it.next() {
+        for t in html::tags(src) {
             if t.close {
                 continue;
             }
@@ -162,7 +159,7 @@ impl Form {
             "checkbox" | "radio" => {
                 let value = value.unwrap_or_else(|| "on".into());
                 let on = t.has("checked");
-                self.checks.push(Check { name: name.clone(), value: value.clone(), on });
+                self.checks.push(Check { name: name.clone(), value: value.clone() });
                 if on {
                     self.push(name, value, FieldKind::Checked, disabled);
                 }
@@ -176,7 +173,7 @@ impl Form {
         let options = options(body);
         let multiple = t.has("multiple");
         let on: Vec<String> = options.iter().filter(|o| o.selected).map(|o| o.value.clone()).collect();
-        self.selects.push(Select { name: name.clone(), multiple, options });
+        self.selects.push(Select { name: name.clone(), options });
         if multiple {
             for v in on {
                 self.push(name.clone(), v, FieldKind::Plain, disabled);
@@ -271,10 +268,7 @@ impl Form {
         let boxes: Vec<&Check> = self.checks.iter().filter(|c| c.name == name).collect();
         if !boxes.is_empty() {
             let single = boxes.len() == 1;
-            let wanted = boxes
-                .iter()
-                .find(|c| c.value == value || (single && matches!(value, "1" | "true" | "on")))
-                .map(|c| c.value.clone());
+            let wanted = boxes.iter().find(|c| c.value == value || (single && matches!(value, "1" | "true" | "on"))).map(|c| c.value.clone());
             // «Off» is the absence of the box. A pair with a hidden field sends its 0.
             self.fields.retain(|f| !(f.name == name && f.kind == FieldKind::Checked));
             if let Some(v) = wanted {
@@ -330,10 +324,6 @@ impl Form {
 
     pub fn pairs(&self) -> Vec<(String, String)> {
         self.sent().map(|(n, v)| (n.to_string(), v.to_string())).collect()
-    }
-
-    pub fn urlencoded(&self) -> String {
-        form_encode(&self.sent().collect::<Vec<_>>())
     }
 
     pub fn save_path(&self) -> &str {

@@ -39,10 +39,6 @@ impl Target {
         self
     }
 
-    pub fn is_new(&self) -> bool {
-        self.url.is_none() && matches!(self.id.as_str(), NEW | "0" | "")
-    }
-
     pub fn path(&self) -> String {
         if let Some(u) = &self.url {
             let sep = if u.contains('?') { '&' } else { '?' };
@@ -81,14 +77,6 @@ pub struct Edit {
 impl Edit {
     pub fn set(&mut self, field: impl Into<String>, value: impl Into<Val>) -> &mut Self {
         self.set.push((field.into(), value.into()));
-        self
-    }
-
-    /// Sets the field when the caller gave a value.
-    pub fn maybe<V: Into<Val>>(&mut self, field: impl Into<String>, value: Option<V>) -> &mut Self {
-        if let Some(v) = value {
-            self.set(field, v);
-        }
         self
     }
 
@@ -147,7 +135,8 @@ pub fn plan(form: &mut Form, edit: &Edit) -> Result<Plan> {
     if !unknown.is_empty() && !edit.allow_new {
         return Err(bad_args(format!("The form has no field {}", unknown.join(", "))).hint(near(form, unknown[0])));
     }
-    let mut p = Plan { files: edit.files.iter().map(|(n, f)| format!("{} ← {} ({} bytes)", edit.name(n), f.filename, f.bytes.len())).collect(), ..Plan::default() };
+    let mut p =
+        Plan { files: edit.files.iter().map(|(n, f)| format!("{} ← {} ({} bytes)", edit.name(n), f.filename, f.bytes.len())).collect(), ..Plan::default() };
     let mut want: Vec<(String, Val)> = edit.set.clone();
     for n in &spliced {
         if want.iter().any(|(w, _)| w == *n) {
@@ -228,10 +217,7 @@ impl Plan {
     }
 
     fn changes_json(&self, edit: &Edit) -> Vec<Value> {
-        self.changes
-            .iter()
-            .map(|c| json!({ "field": edit.name(&c.field), "from": c.from.as_deref().map_or(json!(null), brief), "to": brief(&c.to) }))
-            .collect()
+        self.changes.iter().map(|c| json!({ "field": edit.name(&c.field), "from": c.from.as_deref().map_or(json!(null), brief), "to": brief(&c.to) })).collect()
     }
 
     /// The answer of a dry run.
@@ -273,22 +259,14 @@ impl Admin {
         Ok(f)
     }
 
-    /// Opens the editor: a deleted or an unknown record answers 503.
-    pub async fn exists(&self, t: &Target) -> Result<bool> {
-        match self.form(t).await {
-            Ok(_) => Ok(true),
-            Err(e) if matches!(e.kind, Kind::NotFound | Kind::UnexpectedPage) => Ok(false),
-            Err(e) => Err(e),
-        }
-    }
-
     /// Sends the form. Gives the address where the panel goes after the save.
     pub async fn submit(&self, form: &Form, files: &[(String, File)]) -> Result<Option<String>> {
         let r = self.send(Req::post_multipart(form.save_path(), form.multipart(files))).await?;
         if (300..400).contains(&r.status) || r.ok() {
             return Ok(r.location().map(String::from));
         }
-        Err(rejected(format!("The panel did not save the record: HTTP {}", r.status)).hint("A required field is empty or has a wrong value. Read the record and check the fields"))
+        Err(rejected(format!("The panel did not save the record: HTTP {}", r.status))
+            .hint("A required field is empty or has a wrong value. Read the record and check the fields"))
     }
 
     /// Changes one record. A dry run gives the plan and sends nothing.

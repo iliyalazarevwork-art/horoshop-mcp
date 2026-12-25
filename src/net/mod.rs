@@ -53,11 +53,7 @@ impl Req {
         Self {
             method,
             path: path.into(),
-            headers: vec![
-                ("content-type", "application/json".into()),
-                ("accept", "application/json".into()),
-                ("x-requested-with", "XMLHttpRequest".into()),
-            ],
+            headers: vec![("content-type", "application/json".into()), ("accept", "application/json".into()), ("x-requested-with", "XMLHttpRequest".into())],
             body: Some(body.to_string().into_bytes()),
             follow: false,
         }
@@ -198,7 +194,8 @@ impl Http {
                 if body.is_none() && *name == "content-type" {
                     continue;
                 }
-                let value = HeaderValue::from_str(value).map_err(|_| Error::new(Kind::BadArgs, format!("Header {name} has a character that HTTP does not allow")))?;
+                let value =
+                    HeaderValue::from_str(value).map_err(|_| Error::new(Kind::BadArgs, format!("Header {name} has a character that HTTP does not allow")))?;
                 headers.insert(HeaderName::from_static(name), value);
             }
             if own_host

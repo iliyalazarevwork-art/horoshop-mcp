@@ -9,8 +9,11 @@ struct Prompt {
     about: &'static str,
     /// Name, description, required.
     args: &'static [(&'static str, &'static str, bool)],
-    text: fn(&dyn Fn(&str, &str) -> String) -> String,
+    text: Text,
 }
+
+/// Makes the text. It asks for an argument with a name and a default.
+type Text = fn(&dyn Fn(&str, &str) -> String) -> String;
 
 const ONLY_READ: &str = "Нічого не змінюй.";
 const SAFE: &str = "Спочатку покажи таблицю «поле, було, стане» (dryRun). Записуй лише після мого «застосовуй». Після запису покажи, що збереглося.";

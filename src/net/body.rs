@@ -124,7 +124,10 @@ mod tests {
 
     #[test]
     fn urlencoded_matches_a_browser() {
-        assert_eq!(form_encode(&[("names[3][title]", "Кава & чай"), ("a", "1 2")]), "names%5B3%5D%5Btitle%5D=%D0%9A%D0%B0%D0%B2%D0%B0+%26+%D1%87%D0%B0%D0%B9&a=1+2");
+        assert_eq!(
+            form_encode(&[("names[3][title]", "Кава & чай"), ("a", "1 2")]),
+            "names%5B3%5D%5Btitle%5D=%D0%9A%D0%B0%D0%B2%D0%B0+%26+%D1%87%D0%B0%D0%B9&a=1+2"
+        );
         assert_eq!(query_encode("a b/ї"), "a%20b%2F%D1%97");
     }
 

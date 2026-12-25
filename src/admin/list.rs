@@ -6,7 +6,7 @@
 
 use super::grid::{self, Column, Row};
 use super::session::{Admin, CHECKCODE};
-use crate::error::{Kind, Result, bad_args, unexpected};
+use crate::error::{Result, bad_args, unexpected};
 use crate::memo::DAY;
 use crate::net::Req;
 use futures_util::future::try_join_all;
@@ -287,7 +287,9 @@ impl Admin {
         f.extend_from_slice(fields);
         let r = self.send(Req::post_form("/adminLegacy/js/ajax.datagrid.php", &f)).await?;
         if !r.ok() {
-            return Err(unexpected(format!("The list {hid} answered HTTP {}", r.status)).hint("This store does not have this section, or the list needs `parent`"));
+            return Err(
+                unexpected(format!("The list {hid} answered HTTP {}", r.status)).hint("This store does not have this section, or the list needs `parent`")
+            );
         }
         Ok(r.text().into_owned())
     }
@@ -363,11 +365,6 @@ fn kind_help(kind: &str) -> &'static str {
         "number" => "Give {\"from\": 1, \"to\": 100}",
         _ => "Give {\"from\": \"2026-12-01\", \"to\": \"2026-12-31\"}",
     }
-}
-
-/// True when the error means that the list is not there for this store.
-pub fn no_list(e: &crate::error::Error) -> bool {
-    matches!(e.kind, Kind::UnexpectedPage | Kind::NotFound)
 }
 
 #[cfg(test)]

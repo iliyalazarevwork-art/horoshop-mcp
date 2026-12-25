@@ -50,7 +50,9 @@ async fn cart(c: &Ctx, action: &str, fields: &[(&str, &str)], read: bool) -> Res
     let r = c.admin().widget(&format!("/_widget/ajax_cart/{action}/"), &all, read).await?;
     check_page(&r.text)?;
     if !r.ok() {
-        return Err(rejected(format!("The cart did not take «{action}»: {}", r.message())).hint("Check the product id, the hash and whether the product can be bought"));
+        return Err(
+            rejected(format!("The cart did not take «{action}»: {}", r.message())).hint("Check the product id, the hash and whether the product can be bought")
+        );
     }
     Ok(r.response)
 }
@@ -145,7 +147,8 @@ async fn cart_coupon(c: &Ctx, a: &Args) -> Result<Value> {
     let code = a.need("code")?;
     let mut out = summary(&cart(c, "setCouponCode", &[("code", code), ("skin", "")], false).await?);
     let coupon = &out["coupon"];
-    let applied = coupon["code"].as_str().is_some_and(|c| c.eq_ignore_ascii_case(code)) && ["sum", "percent"].iter().any(|k| coupon[*k].as_f64().is_some_and(|v| v != 0.0));
+    let applied = coupon["code"].as_str().is_some_and(|c| c.eq_ignore_ascii_case(code))
+        && ["sum", "percent"].iter().any(|k| coupon[*k].as_f64().is_some_and(|v| v != 0.0));
     out["applied"] = json!(applied);
     Ok(out)
 }
@@ -191,7 +194,9 @@ async fn checkout(c: &Ctx, _: &Args) -> Result<Value> {
     if fields.is_empty() {
         return Ok(json!({ "reachable": false, "note": "The page has no checkout form. An empty cart has none: add a product first" }));
     }
-    Ok(json!({ "reachable": true, "delivery": options(&page, "Delivery[delivery_type]"), "payment": options(&page, "Payment[payment_type]"), "fields": fields }))
+    Ok(
+        json!({ "reachable": true, "delivery": options(&page, "Delivery[delivery_type]"), "payment": options(&page, "Payment[payment_type]"), "fields": fields }),
+    )
 }
 
 #[cfg(test)]

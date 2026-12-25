@@ -92,7 +92,10 @@ async fn by_number(c: &Ctx, ids: &[i64]) -> Result<HashMap<i64, Value>> {
 
 async fn get_order(c: &Ctx, a: &Args) -> Result<Value> {
     let id = a.int("order_id").unwrap_or(0);
-    by_number(c, &[id]).await?.remove(&id).ok_or_else(|| not_found(format!("There is no order {id}")).hint("order_id is the order number, not the record id of the admin panel"))
+    by_number(c, &[id])
+        .await?
+        .remove(&id)
+        .ok_or_else(|| not_found(format!("There is no order {id}")).hint("order_id is the order number, not the record id of the admin panel"))
 }
 
 async fn update_status(c: &Ctx, a: &Args) -> Result<Value> {
@@ -158,7 +161,8 @@ async fn orders_update(c: &Ctx, a: &Args) -> Result<Value> {
         return Ok(json!({ "saved": true, "changes": [], "note": "The orders already have these values" }));
     }
     if !cancels.is_empty() && !a.has("returnStock") {
-        return Err(needs_confirm(format!("Orders {cancels:?} become cancelled. This is final, so say what happens with the goods")).hint("returnStock:true puts them back on stock, false leaves them written off"));
+        return Err(needs_confirm(format!("Orders {cancels:?} become cancelled. This is final, so say what happens with the goods"))
+            .hint("returnStock:true puts them back on stock, false leaves them written off"));
     }
 
     // The public API cannot return goods to stock. The editor of the panel can.

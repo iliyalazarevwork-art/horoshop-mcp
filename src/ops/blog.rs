@@ -20,8 +20,13 @@ const RUBRIC: &str = "names[parent]";
 const BLOG_NAMES: [&str; 3] = ["Блог", "Blog", "Блоґ"];
 
 const RU: &[Param] = &[
-    opt("title", T::Str, ""), opt("announce", T::Str, ""), opt("text", T::Str, ""), opt("h1", T::Str, ""),
-    opt("seoTitle", T::Str, ""), opt("seoKeywords", T::Str, ""), opt("seoDescription", T::Str, ""),
+    opt("title", T::Str, ""),
+    opt("announce", T::Str, ""),
+    opt("text", T::Str, ""),
+    opt("h1", T::Str, ""),
+    opt("seoTitle", T::Str, ""),
+    opt("seoKeywords", T::Str, ""),
+    opt("seoDescription", T::Str, ""),
 ];
 const BODY: &[Param] = &[opt("text", T::Str, ""), opt("announce", T::Str, "")];
 const SPLICE: &[Param] = &[opt("text", T::Str, ""), opt("announce", T::Str, ""), opt("ru", T::Obj(BODY), "")];

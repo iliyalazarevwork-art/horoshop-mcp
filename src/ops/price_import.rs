@@ -93,7 +93,10 @@ fn target_of<'a>(all: &'a [Target], wanted: &str) -> Option<&'a Target> {
     if w.is_empty() {
         return None;
     }
-    all.iter().find(|t| t.value == wanted).or_else(|| all.iter().find(|t| t.label.to_lowercase() == w)).or_else(|| all.iter().find(|t| t.names.iter().any(|n| n.to_lowercase() == w)))
+    all.iter()
+        .find(|t| t.value == wanted)
+        .or_else(|| all.iter().find(|t| t.label.to_lowercase() == w))
+        .or_else(|| all.iter().find(|t| t.names.iter().any(|n| n.to_lowercase() == w)))
 }
 
 struct Parsed {
@@ -143,13 +146,17 @@ fn mapping(p: &[Target], header: &[String], wanted: Option<&[Value]>) -> Result<
     let out: Vec<Option<Target>> = match wanted {
         None => header.iter().map(|h| target_of(p, h).cloned()).collect(),
         Some(w) if w.len() != header.len() => {
-            return Err(bad_args(format!("columns has {} entries, the file has {} columns", w.len(), header.len())).hint(format!("Columns of the file: {}", header.join(" | "))));
+            return Err(bad_args(format!("columns has {} entries, the file has {} columns", w.len(), header.len()))
+                .hint(format!("Columns of the file: {}", header.join(" | "))));
         }
         Some(w) => w
             .iter()
             .map(|v| match text_of(v).as_str() {
                 "" | SKIP => Ok(None),
-                name => target_of(p, name).cloned().map(Some).ok_or_else(|| bad_args(format!("There is no field «{name}»")).hint("Find it with price_import_parse targetSearch")),
+                name => target_of(p, name)
+                    .cloned()
+                    .map(Some)
+                    .ok_or_else(|| bad_args(format!("There is no field «{name}»")).hint("Find it with price_import_parse targetSearch")),
             })
             .collect::<Result<_>>()?,
     };
@@ -186,13 +193,15 @@ fn import_settings(available: &[Value], wanted: Option<&Map<String, Value>>) -> 
 }
 
 fn short_settings(available: &[Value]) -> Value {
-    json!(available
-        .iter()
-        .map(|s| {
-            let options: Vec<Value> = s["options"].as_array().into_iter().flatten().map(|o| json!([o["value"], o["title"]])).collect();
-            json!({ "name": s["systemName"], "title": s["title"], "default": s["defaultValue"], "values": options })
-        })
-        .collect::<Vec<_>>())
+    json!(
+        available
+            .iter()
+            .map(|s| {
+                let options: Vec<Value> = s["options"].as_array().into_iter().flatten().map(|o| json!([o["value"], o["title"]])).collect();
+                json!({ "name": s["systemName"], "title": s["title"], "default": s["defaultValue"], "values": options })
+            })
+            .collect::<Vec<_>>()
+    )
 }
 
 async fn parse(c: &Ctx, a: &Args) -> Result<Value> {
@@ -200,7 +209,8 @@ async fn parse(c: &Ctx, a: &Args) -> Result<Value> {
     let (settings, suppliers) = choices(c, &p.token).await?;
     let header = p.rows.first().cloned().unwrap_or_default();
     let n = a.int("sampleRows").unwrap_or(5).clamp(0, 50) as usize;
-    let columns: Vec<Value> = header.iter().enumerate().map(|(i, h)| json!({ "column": i, "header": h, "wouldGoTo": target_of(&p.targets, h).map(|t| &t.label) })).collect();
+    let columns: Vec<Value> =
+        header.iter().enumerate().map(|(i, h)| json!({ "column": i, "header": h, "wouldGoTo": target_of(&p.targets, h).map(|t| &t.label) })).collect();
     let mut out = json!({
         "rowsWithHeader": p.total,
         "columns": columns,
@@ -211,7 +221,13 @@ async fn parse(c: &Ctx, a: &Args) -> Result<Value> {
     });
     if let Some(q) = a.str("targetSearch") {
         let q = q.to_lowercase();
-        let found: Vec<Value> = p.targets.iter().filter(|t| t.names.iter().any(|n| n.to_lowercase().contains(&q))).take(60).map(|t| json!({ "label": t.label, "value": t.value, "group": t.group })).collect();
+        let found: Vec<Value> = p
+            .targets
+            .iter()
+            .filter(|t| t.names.iter().any(|n| n.to_lowercase().contains(&q)))
+            .take(60)
+            .map(|t| json!({ "label": t.label, "value": t.value, "group": t.group }))
+            .collect();
         out["targets"] = json!(found);
     }
     Ok(out)
@@ -233,7 +249,9 @@ async fn run(c: &Ctx, a: &Args) -> Result<Value> {
     let header = p.rows.first().cloned().ok_or_else(|| bad_args("The file has no rows"))?;
     let map = mapping(&p.targets, &header, a.has("columns").then(|| a.list("columns")))?;
     let Some(article_at) = map.iter().position(|t| t.as_ref().is_some_and(|t| t.value == ARTICLE)) else {
-        return Err(bad_args("No column goes to the article").hint(format!("Columns of the file: {}. Pass columns with \"article\" at its place", header.join(" | "))));
+        return Err(
+            bad_args("No column goes to the article").hint(format!("Columns of the file: {}. Pass columns with \"article\" at its place", header.join(" | ")))
+        );
     };
     let config = import_settings(&settings, a.map("settings"))?;
     let supplier = match a.str("supplierId") {
@@ -400,7 +418,10 @@ async fn images_call(c: &Ctx, p: &Pictures, path: &str, body: &Value) -> Result<
 
 /// The store's answer about one file name.
 fn check_entry<'a>(body: &'a Value, name: &str) -> &'a Value {
-    [&body["response"]["data"][name], &body["data"][name], &body["payload"]["data"][name], &body["response"][name]].into_iter().find(|v| !v.is_null()).unwrap_or(&Value::Null)
+    [&body["response"]["data"][name], &body["data"][name], &body["payload"]["data"][name], &body["response"][name]]
+        .into_iter()
+        .find(|v| !v.is_null())
+        .unwrap_or(&Value::Null)
 }
 
 async fn upload(http: &Http, p: &Pictures, file: &File, at: &Value) -> Result<Value> {
@@ -437,7 +458,10 @@ async fn import_images(c: &Ctx, a: &Args) -> Result<Value> {
         checks.extend(part.iter().map(|n| check_entry(&body, n).clone()));
     }
     let (ready, refused): (Vec<_>, Vec<_>) = files.iter().zip(&checks).partition(|(_, e)| e["success"] == json!(true));
-    let plan: Vec<Value> = ready.iter().map(|(f, e)| json!({ "file": f.filename, "product": e["mainTitle"].as_str().map_or_else(|| e["title"].clone(), |t| json!(t)), "gallery": e["param"] })).collect();
+    let plan: Vec<Value> = ready
+        .iter()
+        .map(|(f, e)| json!({ "file": f.filename, "product": e["mainTitle"].as_str().map_or_else(|| e["title"].clone(), |t| json!(t)), "gallery": e["param"] }))
+        .collect();
     let mut out = json!({ "files": files.len(), "match": plan, "keepExistingGallery": keep });
     if !refused.is_empty() {
         out["refused"] = json!(refused.iter().map(|(f, e)| json!({ "file": f.filename, "why": e["message"] })).collect::<Vec<_>>());
@@ -465,7 +489,12 @@ async fn import_images(c: &Ctx, a: &Args) -> Result<Value> {
         images_call(c, &service, "/api/import-images/assign", &json!({ "images": part, "cleanGallery": !keep })).await?;
     }
     let after = pictures_of(c, &articles).await?;
-    let changed: Vec<Value> = found.rows.iter().map(|r| r.code.clone().unwrap_or_default()).map(|x| json!({ "article": x, "photosBefore": before.get(&x), "photosNow": after.get(&x) })).collect();
+    let changed: Vec<Value> = found
+        .rows
+        .iter()
+        .map(|r| r.code.clone().unwrap_or_default())
+        .map(|x| json!({ "article": x, "photosBefore": before.get(&x), "photosNow": after.get(&x) }))
+        .collect();
     out["uploaded"] = json!(uploaded.len());
     out["saved"] = json!(true);
     if !changed.is_empty() {

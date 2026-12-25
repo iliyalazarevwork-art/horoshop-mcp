@@ -246,7 +246,9 @@ fn mapping_view(p: &Value) -> Value {
     let groups: Vec<Value> = items(&p["localValues"])
         .map(|g| {
             let h = text_of(&g["id"]);
-            let values: Vec<Value> = items(&g["values"]).map(|v| json!({ "localValueId": v["id"], "title": v["title"], "goesTo": mapped(p, &h, &text_of(&v["id"])).map(feed_value) })).collect();
+            let values: Vec<Value> = items(&g["values"])
+                .map(|v| json!({ "localValueId": v["id"], "title": v["title"], "goesTo": mapped(p, &h, &text_of(&v["id"])).map(feed_value) }))
+                .collect();
             let choices: Vec<Value> = items(&p["marketplaceParams"]).filter(|m| text_of(&m["handler_id"]) == h).map(feed_value).collect();
             json!({ "title": g["title"], "values": values, "feedValues": choices })
         })

@@ -69,7 +69,8 @@ async fn read(c: &Ctx) -> Result<Value> {
         }
         return Ok(json!({ "urls": count(&xml), "parts": [] }));
     }
-    let blocks: Vec<(&str, Option<&str>)> = xml.split("<sitemap>").skip(1).filter_map(|b| Some((*texts(b, "loc").first()?, texts(b, "lastmod").first().copied()))).collect();
+    let blocks: Vec<(&str, Option<&str>)> =
+        xml.split("<sitemap>").skip(1).filter_map(|b| Some((*texts(b, "loc").first()?, texts(b, "lastmod").first().copied()))).collect();
     let base = c.store().http.base();
     let sizes = try_join_all(blocks.iter().map(|(loc, _)| async move {
         let path = loc.strip_prefix(base).unwrap_or(loc);

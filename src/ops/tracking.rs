@@ -128,7 +128,12 @@ fn matching<'a>(all: &'a [(String, String)], asked: &str) -> Vec<&'a (String, St
     }
     let alias = ALIASES.iter().find(|(n, _)| *n == q).map(|(_, w)| w.iter().map(|s| s.to_string()).collect());
     let words: Vec<String> = alias.unwrap_or_else(|| q.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(String::from).collect());
-    all.iter().filter(|(_, t)| { let t = t.to_lowercase(); !words.is_empty() && words.iter().all(|w| t.contains(w.as_str())) }).collect()
+    all.iter()
+        .filter(|(_, t)| {
+            let t = t.to_lowercase();
+            !words.is_empty() && words.iter().all(|w| t.contains(w.as_str()))
+        })
+        .collect()
 }
 
 async fn target(c: &Ctx, id: &str) -> Result<Target> {
@@ -139,7 +144,13 @@ async fn target(c: &Ctx, id: &str) -> Result<Target> {
 async fn services(c: &Ctx) -> Result<Vec<(String, String)>> {
     let l = c.admin().list(&Query::all(kinds::find(KIND)?.handler)).await?;
     // The title is the first cell with a text.
-    Ok(l.rows.into_iter().map(|r| { let t = r.cells.iter().find(|c| !c.is_empty()).cloned().unwrap_or_default(); (r.id, t) }).collect())
+    Ok(l.rows
+        .into_iter()
+        .map(|r| {
+            let t = r.cells.iter().find(|c| !c.is_empty()).cloned().unwrap_or_default();
+            (r.id, t)
+        })
+        .collect())
 }
 
 async fn read(c: &Ctx, a: &Args) -> Result<Value> {
@@ -181,7 +192,8 @@ async fn set(c: &Ctx, a: &Args) -> Result<Value> {
     after.identifier = a.str("identifier").map_or(after.identifier, |s| s.trim().to_string());
     let without_id = after.enabled && after.needs_id && after.identifier.is_empty();
     if without_id && !a.dry() && !a.flag("force") {
-        return Err(needs_confirm(format!("«{}» needs an id, and it has none. A broken script would stand on every page", after.title)).hint("Give identifier, or pass force:true"));
+        return Err(needs_confirm(format!("«{}» needs an id, and it has none. A broken script would stand on every page", after.title))
+            .hint("Give identifier, or pass force:true"));
     }
     let (mut out, _) = c.admin().apply(&t, form, &e, a.dry()).await?;
     out["id"] = json!(id);
@@ -198,8 +210,16 @@ mod tests {
     use super::*;
 
     fn all() -> Vec<(String, String)> {
-        [("4", "GTM - Google Tag Manager (head)"), ("5", "Pixel Facebook"), ("8", "Facebook SDK for JavaScript"), ("10", "Google Tag - GA4, AW (gtag.js)"), ("12", "GTM - Google Tag Manager (noscript)"),
-         ("13", "Google Customer Reviews (Відгуки клієнтів)"), ("14", "eSputnik"), ("15", "TikTok Pixel")]
+        [
+            ("4", "GTM - Google Tag Manager (head)"),
+            ("5", "Pixel Facebook"),
+            ("8", "Facebook SDK for JavaScript"),
+            ("10", "Google Tag - GA4, AW (gtag.js)"),
+            ("12", "GTM - Google Tag Manager (noscript)"),
+            ("13", "Google Customer Reviews (Відгуки клієнтів)"),
+            ("14", "eSputnik"),
+            ("15", "TikTok Pixel"),
+        ]
         .map(|(a, b)| (a.to_string(), b.to_string()))
         .to_vec()
     }
@@ -208,7 +228,18 @@ mod tests {
     fn people_name_a_service_in_their_own_words() {
         let all = all();
         let ids = |q: &str| matching(&all, q).iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>();
-        for (q, id) in [("GA4", "10"), ("Google Ads", "10"), ("GTM head", "4"), ("gtm noscript", "12"), ("Facebook Pixel", "5"), ("meta pixel", "5"), ("facebook sdk", "8"), ("TikTok", "15"), ("14", "14"), ("Google Customer Reviews", "13")] {
+        for (q, id) in [
+            ("GA4", "10"),
+            ("Google Ads", "10"),
+            ("GTM head", "4"),
+            ("gtm noscript", "12"),
+            ("Facebook Pixel", "5"),
+            ("meta pixel", "5"),
+            ("facebook sdk", "8"),
+            ("TikTok", "15"),
+            ("14", "14"),
+            ("Google Customer Reviews", "13"),
+        ] {
             assert_eq!(ids(q), [id], "{q}");
         }
         assert_eq!(ids("gtm"), ["4", "12"]);
@@ -217,7 +248,14 @@ mod tests {
 
     #[test]
     fn a_wrong_id_is_named() {
-        for (service, id) in [("Google Tag - GA4, AW (gtag.js)", "G-ABC123DEF4"), ("Google Tag - GA4, AW (gtag.js)", "AW-123456789"), ("GTM - Google Tag Manager (head)", "GTM-ABC1234"), ("Pixel Facebook", "123456789012345"), ("Binotel Call Tracking", "whatever-1"), ("Pixel Facebook", "")] {
+        for (service, id) in [
+            ("Google Tag - GA4, AW (gtag.js)", "G-ABC123DEF4"),
+            ("Google Tag - GA4, AW (gtag.js)", "AW-123456789"),
+            ("GTM - Google Tag Manager (head)", "GTM-ABC1234"),
+            ("Pixel Facebook", "123456789012345"),
+            ("Binotel Call Tracking", "whatever-1"),
+            ("Pixel Facebook", ""),
+        ] {
             assert_eq!(wrong_id(service, id), None, "{service} {id}");
         }
         assert!(wrong_id("Google Tag - GA4, AW (gtag.js)", "myshop.com.ua").unwrap().contains("address"));

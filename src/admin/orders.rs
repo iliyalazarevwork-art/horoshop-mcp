@@ -24,7 +24,11 @@ fn path(id: i64) -> String {
 
 /// A record id as the panel has it. «addnew» and 0 would open a new order.
 pub fn record_id(text: &str) -> Result<i64> {
-    text.trim().parse().ok().filter(|n| *n > 0).ok_or_else(|| bad_args(format!("«{text}» is not a record id of an order")).hint("horoshop_admin_order_resolve gives it"))
+    text.trim()
+        .parse()
+        .ok()
+        .filter(|n| *n > 0)
+        .ok_or_else(|| bad_args(format!("«{text}» is not a record id of an order")).hint("horoshop_admin_order_resolve gives it"))
 }
 
 pub enum Card {
@@ -285,8 +289,10 @@ impl Admin {
         }
         let tried = seen.len();
         Err(if cancelled.is_some() {
-            not_found(format!("Order {number} is cancelled and the panel does not open it, so its record id is not certain. Closed records near it: {closed:?}"))
-                .hint("Pass adminId. horoshop_admin_list entity=orders shows the records")
+            not_found(format!(
+                "Order {number} is cancelled and the panel does not open it, so its record id is not certain. Closed records near it: {closed:?}"
+            ))
+            .hint("Pass adminId. horoshop_admin_list entity=orders shows the records")
         } else {
             not_found(format!("Order {number} was not found after {tried} records")).hint("Raise maxProbes, or pass adminId")
         })
@@ -356,9 +362,15 @@ mod tests {
         assert_eq!(number_of(CARD), Some(143));
         assert_eq!(number_of("<h1>Нове замовлення</h1>"), None);
         let s = statuses(CARD);
-        assert_eq!(s.iter().map(|s| (s.code, s.label.as_str(), s.active, s.can_return)).collect::<Vec<_>>(), [(1, "Нове", true, false), (4, "Скасоване", false, true)]);
+        assert_eq!(
+            s.iter().map(|s| (s.code, s.label.as_str(), s.active, s.can_return)).collect::<Vec<_>>(),
+            [(1, "Нове", true, false), (4, "Скасоване", false, true)]
+        );
         let l = lines(CARD);
-        assert_eq!((l[0].article.as_str(), l[0].title.as_str(), l[0].price.as_str(), l[0].quantity.as_str(), l[0].sum.as_str()), ("ART-1", "Shirt", "899 грн", "2", "1798 грн"));
+        assert_eq!(
+            (l[0].article.as_str(), l[0].title.as_str(), l[0].price.as_str(), l[0].quantity.as_str(), l[0].sum.as_str()),
+            ("ART-1", "Shirt", "899 грн", "2", "1798 грн")
+        );
         assert_eq!(totals(CARD), json!({"quantity":"2","delivery":"0 грн","total":"1798 грн"}));
         assert_eq!(customer_comment(CARD), "Дзвонити & писати");
     }

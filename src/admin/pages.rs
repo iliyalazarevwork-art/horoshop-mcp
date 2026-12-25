@@ -52,7 +52,8 @@ pub fn find<'a>(pages: &'a [Page], key: &str) -> Result<&'a Page> {
     match found.as_slice() {
         [one] => Ok(one),
         [] => Err(not_found(format!("There is no page «{key}»")).hint("horoshop_pages_export or horoshop_admin_list with entity pages shows the pages")),
-        many => Err(bad_args(format!("«{key}» can be {} pages", many.len())).hint(format!("Use the id: {}", many.iter().take(10).map(|p| format!("{} ({})", p.id, p.path)).collect::<Vec<_>>().join(", ")))),
+        many => Err(bad_args(format!("«{key}» can be {} pages", many.len()))
+            .hint(format!("Use the id: {}", many.iter().take(10).map(|p| format!("{} ({})", p.id, p.path)).collect::<Vec<_>>().join(", ")))),
     }
 }
 

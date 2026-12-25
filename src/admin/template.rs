@@ -60,7 +60,12 @@ pub fn to_json(groups: &[Group]) -> Value {
         }
         v
     };
-    json!(groups.iter().map(|g| json!({ "id": g.id, "title": g.title, "ofVariant": g.variant, "fields": g.fields.iter().map(field).collect::<Vec<_>>() })).collect::<Vec<_>>())
+    json!(
+        groups
+            .iter()
+            .map(|g| json!({ "id": g.id, "title": g.title, "ofVariant": g.variant, "fields": g.fields.iter().map(field).collect::<Vec<_>>() }))
+            .collect::<Vec<_>>()
+    )
 }
 
 impl Admin {
@@ -95,7 +100,12 @@ mod tests {
         let g = parse(page);
         assert_eq!(g.len(), 2);
         assert_eq!((g[0].id.as_str(), g[0].title.as_str(), g[0].fields.len()), ("7", "Характеристики", 2));
-        assert_eq!(g[0].fields[0], Field { id: "31".into(), title: "Розмір".into(), name: "rozmir".into(), kind: "Вибір зі списку".into(), book: Some("Одяг: Розмір".into()) });
+        assert_eq!(
+            g[0].fields[0],
+            Field {
+                id: "31".into(), title: "Розмір".into(), name: "rozmir".into(), kind: "Вибір зі списку".into(), book: Some("Одяг: Розмір".into())
+            }
+        );
         assert_eq!((g[0].fields[1].kind.as_str(), &g[0].fields[1].book), ("Рядок", &None));
         assert!(!g[0].variant && g[1].variant);
     }

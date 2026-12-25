@@ -75,9 +75,11 @@ fn section(name: &str) -> Result<String> {
         "file" => "files",
         other => other,
     };
-    SECTIONS.iter().find(|(word, _)| *word == n).map(|(_, id)| id.to_string()).ok_or_else(|| {
-        bad_args(format!("There is no section «{name}»")).hint(format!("Sections: {}", SECTIONS.map_words()))
-    })
+    SECTIONS
+        .iter()
+        .find(|(word, _)| *word == n)
+        .map(|(_, id)| id.to_string())
+        .ok_or_else(|| bad_args(format!("There is no section «{name}»")).hint(format!("Sections: {}", SECTIONS.map_words())))
 }
 
 trait Words {
@@ -301,7 +303,8 @@ async fn proof(c: &Ctx, from: &str, to: &Address) -> Result<&'static str> {
         None if c.admin().has_redirect(from, to).await? => return Ok("the table of the panel has it"),
         None => "nothing in the table of the panel".into(),
     };
-    Err(Error::new(Kind::NotSaved, format!("The store took the redirect, but «{from}» gives {got} and not «{}»", to.url)).hint("horoshop_admin_redirect_list shows what the store has"))
+    Err(Error::new(Kind::NotSaved, format!("The store took the redirect, but «{from}» gives {got} and not «{}»", to.url))
+        .hint("horoshop_admin_redirect_list shows what the store has"))
 }
 
 async fn create(c: &Ctx, a: &Args) -> Result<Value> {
@@ -341,7 +344,8 @@ async fn find(c: &Ctx, id: &str) -> Result<(Address, String)> {
     if let Some(x) = by_id(&c.admin().addresses(false).await?, id) {
         return Ok(x);
     }
-    by_id(&c.admin().addresses(true).await?, id).ok_or_else(|| not_found(format!("There is no redirect {id}")).hint("horoshop_admin_redirect_list shows the ids"))
+    by_id(&c.admin().addresses(true).await?, id)
+        .ok_or_else(|| not_found(format!("There is no redirect {id}")).hint("horoshop_admin_redirect_list shows the ids"))
 }
 
 async fn update(c: &Ctx, a: &Args) -> Result<Value> {
@@ -428,7 +432,9 @@ async fn delete(c: &Ctx, a: &Args) -> Result<Value> {
     let after = c.admin().addresses(true).await?;
     let left: Vec<&str> = found.iter().filter(|(id, ..)| by_id(&after, id).is_some()).map(|(id, ..)| id.as_str()).collect();
     if !left.is_empty() {
-        return Err(Error::new(Kind::NotSaved, format!("The store still has {} of {} redirects: {}", left.len(), found.len(), left.join(", "))).details(json!(failed)));
+        return Err(
+            Error::new(Kind::NotSaved, format!("The store still has {} of {} redirects: {}", left.len(), found.len(), left.join(", "))).details(json!(failed))
+        );
     }
     out["deleted"] = json!(found.len());
     Ok(out)
@@ -497,9 +503,8 @@ fn wish(base: &str, map: &Map, all: &[Address], v: &Value) -> Result<Wish> {
     let text = |k: &str| Some(text_of(&v[k])).filter(|t| !t.is_empty());
     let to = match (text("to"), text("handler"), text("record")) {
         (Some(to), ..) => as_path(base, &to).and_then(|p| map.page(&p).cloned().ok_or_else(|| not_found(format!("the store has no page «{p}»")))),
-        (None, Some(h), Some(r)) => {
-            section(&h).and_then(|h| all.iter().find(|a| a.handler == h && a.record == r).cloned().ok_or_else(|| not_found(format!("the section {h} has no record {r}"))))
-        }
+        (None, Some(h), Some(r)) => section(&h)
+            .and_then(|h| all.iter().find(|a| a.handler == h && a.record == r).cloned().ok_or_else(|| not_found(format!("the section {h} has no record {r}")))),
         _ => Err(bad_args("no `to` and no `handler` with `record`")),
     };
     Ok(Wish { from, to })

@@ -30,12 +30,20 @@ const LANGUAGES: &[Param] =
     &[opt("ua", T::Obj(SEO), ""), opt("ru", T::Obj(SEO), ""), opt("en", T::Obj(SEO), ""), opt("pl", T::Obj(SEO), ""), opt("ro", T::Obj(SEO), "")];
 
 const PAGE_RU: &[Param] = &[
-    opt("title", T::Str, ""), opt("seoTitle", T::Str, ""), opt("seoKeywords", T::Str, ""), opt("seoDescription", T::Str, ""),
-    opt("h1", T::Str, ""), opt("text", T::Str, ""),
+    opt("title", T::Str, ""),
+    opt("seoTitle", T::Str, ""),
+    opt("seoKeywords", T::Str, ""),
+    opt("seoDescription", T::Str, ""),
+    opt("h1", T::Str, ""),
+    opt("text", T::Str, ""),
 ];
 const CATEGORY_RU: &[Param] = &[
-    opt("title", T::Str, ""), opt("seoTitle", T::Str, ""), opt("seoKeywords", T::Str, ""), opt("seoDescription", T::Str, ""),
-    opt("h1", T::Str, ""), opt("seoText", T::Str, ""),
+    opt("title", T::Str, ""),
+    opt("seoTitle", T::Str, ""),
+    opt("seoKeywords", T::Str, ""),
+    opt("seoDescription", T::Str, ""),
+    opt("h1", T::Str, ""),
+    opt("seoText", T::Str, ""),
 ];
 const SEO_TEXT: &[Param] = &[opt("seoText", T::Str, ""), opt("ru", T::Obj(&[opt("seoText", T::Str, "")]), "")];
 
@@ -375,7 +383,9 @@ async fn create(c: &Ctx, a: &Args, parent: &str, category: bool) -> Result<Value
         }
         Err(e) => {
             out["partialFailure"] = e.to_json();
-            out["next"] = json!(format!("The page exists. Finish it with horoshop_admin_category_update or delete it: horoshop_admin_record_delete entity=pages ids=[{id}]"));
+            out["next"] = json!(format!(
+                "The page exists. Finish it with horoshop_admin_category_update or delete it: horoshop_admin_record_delete entity=pages ids=[{id}]"
+            ));
         }
     }
     texts::warn_lost(c, &all, &mut out).await?;
@@ -476,7 +486,9 @@ mod tests {
 
     #[test]
     fn the_body_of_a_page_and_of_a_category() {
-        let form = Form::fragment(r#"<textarea name="extra[i18n][3][text]"></textarea><textarea name="extra_parent[i18n][3][seo_text]"></textarea><input name="extra_parent[show_nav]">"#);
+        let form = Form::fragment(
+            r#"<textarea name="extra[i18n][3][text]"></textarea><textarea name="extra_parent[i18n][3][seo_text]"></textarea><input name="extra_parent[show_nav]">"#,
+        );
         assert_eq!(body_field(&form, 3, "text").unwrap(), "extra[i18n][3][text]");
         assert_eq!(body_field(&form, 3, "seo_text").unwrap(), "extra_parent[i18n][3][seo_text]");
         assert_eq!(body_field(&form, 1, "text"), None);

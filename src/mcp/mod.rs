@@ -117,7 +117,8 @@ async fn handle(hub: &Arc<Hub>, method: &str, params: &Value) -> Result<Value, R
         "tools/call" => call(hub, params).await?,
         "tools/list" => list("tools", tools(hub)),
         "prompts/list" => list("prompts", prompts::list()),
-        "prompts/get" => prompts::get(params["name"].as_str().unwrap_or(""), &params["arguments"]).ok_or_else(|| Rpc::new(BAD_PARAMS, "There is no prompt with this name"))?,
+        "prompts/get" => prompts::get(params["name"].as_str().unwrap_or(""), &params["arguments"])
+            .ok_or_else(|| Rpc::new(BAD_PARAMS, "There is no prompt with this name"))?,
         "server/discover" if modern => {
             let mut d = list("supportedVersions", MODERN.iter().map(|v| json!(v)).collect());
             d["capabilities"] = json!({ "tools": {}, "prompts": {} });

@@ -83,7 +83,8 @@ pub fn render(v: &Value, limit: usize) -> String {
         v = json!({ "preview": head });
     }
     let lists: Vec<Value> = cut.iter().map(|(p, shown, total)| json!({"list": if p.is_empty() { "/" } else { p }, "shown": shown, "total": total})).collect();
-    let note = json!({ "bytes": text.len(), "limit": limit, "lists": lists, "how": "Narrow the call: pick, limit, offset, search. allowLarge:true returns all" });
+    let note =
+        json!({ "bytes": text.len(), "limit": limit, "lists": lists, "how": "Narrow the call: pick, limit, offset, search. allowLarge:true returns all" });
     match &mut v {
         Value::Object(m) => {
             m.insert("truncated".into(), note);

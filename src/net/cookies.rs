@@ -25,11 +25,6 @@ impl Jar {
         self.dirty = true;
     }
 
-    pub fn clear(&mut self) {
-        self.dirty |= !self.items.is_empty();
-        self.items.clear();
-    }
-
     pub fn is_empty(&self) -> bool {
         self.items.is_empty()
     }
@@ -65,10 +60,7 @@ impl Jar {
     }
 
     pub fn from_json(v: &Value) -> Self {
-        let items = v
-            .as_object()
-            .map(|m| m.iter().filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_string()))).collect())
-            .unwrap_or_default();
+        let items = v.as_object().map(|m| m.iter().filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_string()))).collect()).unwrap_or_default();
         Self { items, dirty: false }
     }
 }

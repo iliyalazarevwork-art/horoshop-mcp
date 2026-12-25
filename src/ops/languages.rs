@@ -1,10 +1,10 @@
 //! The languages of a store and the texts of its interface.
 
 use super::{Ctx, Op};
+use crate::admin::Form;
 use crate::admin::edit::{Edit, Target, plan, report};
 use crate::admin::lang::{self, Lang};
 use crate::admin::list::{Filter, Query, Test};
-use crate::admin::Form;
 use crate::error::{Result, bad_args, not_found, rejected, unexpected};
 use crate::op;
 use crate::schema::{Args, DRY, LANG, T, lang_index, opt, req};
@@ -138,7 +138,8 @@ async fn find_texts(c: &Ctx, column: &str, text: &str, lang: Option<&str>, limit
     };
     let (key, language, value) = (at("input", 0)?, at("select", 0)?, at("input", 1)?);
     let cell = |cells: &[String], i: usize| cells.get(i).cloned().unwrap_or_default();
-    let rows = found.rows.iter().map(|r| Text { id: r.id.clone(), key: cell(&r.cells, key), lang: cell(&r.cells, language), value: cell(&r.cells, value) }).collect();
+    let rows =
+        found.rows.iter().map(|r| Text { id: r.id.clone(), key: cell(&r.cells, key), lang: cell(&r.cells, language), value: cell(&r.cells, value) }).collect();
     Ok((rows, found.total))
 }
 

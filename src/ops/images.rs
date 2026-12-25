@@ -1,11 +1,11 @@
 //! Pictures and files for the panel: read them, check them, upload them.
 
 use super::{Ctx, Op};
+use crate::admin::edit::Target;
 use crate::admin::edit::plan;
 use crate::admin::kinds;
 use crate::admin::session::CHECKCODE;
 use crate::admin::{Edit, Form};
-use crate::admin::edit::Target;
 use crate::error::{Result, bad_args, not_found, rejected, unexpected};
 use crate::net::{File, Multipart, Req};
 use crate::op;
@@ -275,7 +275,8 @@ async fn field_upload(c: &Ctx, a: &Args) -> Result<Value> {
         return Err(rejected("The store did not keep the picture").hint("Try a PNG or a JPEG"));
     }
     if !serves(c, &now).await {
-        return Err(rejected(format!("The record points at {now}, but the store does not serve a picture there")).hint("Upload a valid PNG or JPEG, or call with remove:true"));
+        return Err(rejected(format!("The record points at {now}, but the store does not serve a picture there"))
+            .hint("Upload a valid PNG or JPEG, or call with remove:true"));
     }
     out["saved"] = json!(true);
     out["value"] = json!(now);

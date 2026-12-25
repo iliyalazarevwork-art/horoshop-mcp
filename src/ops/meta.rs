@@ -68,7 +68,8 @@ async fn find(c: &Ctx, a: &Args) -> Result<Value> {
     let ops: Vec<Value> = found
         .iter()
         .map(|o| {
-            let notes: Map<String, Value> = o.params.iter().filter(|p| !p.about.is_empty() && p.name != "dryRun").map(|p| (p.name.to_string(), json!(p.about))).collect();
+            let notes: Map<String, Value> =
+                o.params.iter().filter(|p| !p.about.is_empty() && p.name != "dryRun").map(|p| (p.name.to_string(), json!(p.about))).collect();
             let mut v = json!({ "op": o.signature(), "about": o.about, "access": access(o.access) });
             if !notes.is_empty() {
                 v["params"] = Value::Object(notes);
@@ -310,7 +311,10 @@ mod tests {
             let h = h.clone();
             async move { h.call("batch", v.as_object().unwrap().clone()).await }
         };
-        let r = run(json!({"calls":[{"id":"f","op":"find","args":{"query":"замовлення"}},{"id":"g","op":"find","args":{"query":"$f.operations.0.op"}}]})).await.unwrap().value;
+        let r = run(json!({"calls":[{"id":"f","op":"find","args":{"query":"замовлення"}},{"id":"g","op":"find","args":{"query":"$f.operations.0.op"}}]}))
+            .await
+            .unwrap()
+            .value;
         assert!(r["results"]["g"]["operations"][0]["op"].as_str().unwrap().starts_with("horoshop_orders_get("), "{r}");
         let e = run(json!({"calls":[{"op":"find","args":{"query":"$x.y"}}]})).await.unwrap_err();
         assert!(e.message.contains("$x"), "{e}");

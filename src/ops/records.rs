@@ -87,7 +87,9 @@ fn test_of(v: &Value) -> Test {
         v => {
             let s = text_of(v);
             match s.split_once("..") {
-                Some((a, b)) if [a, b].iter().all(|x| x.trim().chars().all(|c| c.is_ascii_digit() || matches!(c, '.' | '-'))) => Test::Range(a.trim().into(), b.trim().into()),
+                Some((a, b)) if [a, b].iter().all(|x| x.trim().chars().all(|c| c.is_ascii_digit() || matches!(c, '.' | '-'))) => {
+                    Test::Range(a.trim().into(), b.trim().into())
+                }
                 _ => Test::Text(s),
             }
         }
@@ -143,7 +145,11 @@ fn search_order(cols: &[Column], text: &str) -> Vec<String> {
     const BEST: [&str; 9] = ["назв", "заголов", "артикул", "код", "ключ", "знач", "ім", "комент", "e-mail"];
     let code = text.contains(|c: char| c.is_ascii_digit()) && !text.contains(' ');
     // `CLO-76-0011` is an article, «футболка чорна» is a title.
-    let place = |l: &str| BEST.iter().position(|b| l.to_lowercase().starts_with(b)).map_or(BEST.len(), |i| if code && matches!(BEST[i], "артикул" | "код") { 0 } else { i + 1 });
+    let place = |l: &str| {
+        BEST.iter()
+            .position(|b| l.to_lowercase().starts_with(b))
+            .map_or(BEST.len(), |i| if code && matches!(BEST[i], "артикул" | "код") { 0 } else { i + 1 })
+    };
     let mut text: Vec<&Column> = cols.iter().filter(|c| c.kind == "input").collect();
     text.sort_by_key(|c| place(&c.label));
     text.iter().map(|c| c.param.clone()).collect()
@@ -211,7 +217,8 @@ pub fn is_secret(name: &str) -> bool {
     if n == "names[key]" {
         return false;
     }
-    ["password", "secret", "token", "signature", "apikey", "api_key", "private", "[key]", "_key", "key]"].iter().any(|w| n.contains(w)) && !n.contains("keyword")
+    ["password", "secret", "token", "signature", "apikey", "api_key", "private", "[key]", "_key", "key]"].iter().any(|w| n.contains(w))
+        && !n.contains("keyword")
 }
 
 pub fn masked(value: &str) -> String {
@@ -223,7 +230,8 @@ fn show_form(form: &Form, only: &[String], options: bool, off: &[u8]) -> Value {
     const SERVICE: [&str; 6] = ["checkcode", "back", "id", "handler", "handlertable", "parent"];
     let parts: Vec<String> = only.iter().map(|s| s.to_lowercase()).collect();
     let asleep = |n: &str| off.iter().any(|l| n.contains(&format!("[i18n][{l}]")));
-    let wanted = |n: &str| if parts.is_empty() { !SERVICE.contains(&n) && !asleep(n) } else { parts.iter().any(|p| n.to_lowercase().contains(p)) && !asleep(n) };
+    let wanted =
+        |n: &str| if parts.is_empty() { !SERVICE.contains(&n) && !asleep(n) } else { parts.iter().any(|p| n.to_lowercase().contains(p)) && !asleep(n) };
     let names: Vec<&str> = form.names().into_iter().filter(|n| wanted(n)).collect();
     let (mut fields, mut lists, mut empty, mut unknown) = (Map::new(), Map::new(), Vec::new(), Vec::new());
     for n in &names {
@@ -386,8 +394,13 @@ async fn present(c: &Ctx, kind: &Kind, ids: &[String], parent: Option<&str>) -> 
 fn title_of(f: &Form) -> String {
     let names = f.names();
     let filled = |n: &&str| f.get(n).is_some_and(|v| !v.trim().is_empty() && v.parse::<f64>().is_err());
-    let best = ["title]", "name]", "article]", "code]", "[key]"].iter().find_map(|end| names.iter().copied().filter(|n| n.starts_with("names[") && n.ends_with(end)).find(|n| filled(n)));
-    best.or_else(|| names.iter().copied().filter(|n| n.starts_with("names[")).find(|n| filled(n))).and_then(|n| f.get(n)).map(|v| short(v, 80)).unwrap_or_default()
+    let best = ["title]", "name]", "article]", "code]", "[key]"]
+        .iter()
+        .find_map(|end| names.iter().copied().filter(|n| n.starts_with("names[") && n.ends_with(end)).find(|n| filled(n)));
+    best.or_else(|| names.iter().copied().filter(|n| n.starts_with("names[")).find(|n| filled(n)))
+        .and_then(|n| f.get(n))
+        .map(|v| short(v, 80))
+        .unwrap_or_default()
 }
 
 async fn record_delete(c: &Ctx, a: &Args) -> Result<Value> {
@@ -409,7 +422,11 @@ async fn record_delete(c: &Ctx, a: &Args) -> Result<Value> {
     }
     if a.dry() {
         out["willDelete"] = json!(names);
-        out["warning"] = json!(if kind.handler == kinds::PRODUCTS && !with_variants { "No way back. Variants of these products stay: withModifications:true deletes them too" } else { "No way back" });
+        out["warning"] = json!(if kind.handler == kinds::PRODUCTS && !with_variants {
+            "No way back. Variants of these products stay: withModifications:true deletes them too"
+        } else {
+            "No way back"
+        });
         return Ok(out);
     }
     if there.is_empty() {
@@ -432,7 +449,8 @@ async fn record_delete(c: &Ctx, a: &Args) -> Result<Value> {
         _ => c.admin().grid_delete(c.admin().handler_of(kind).await?, &list, parent, with_variants).await?,
     }
     let left = present(c, kind, &list, parent).await?;
-    out["deleted"] = json!(there.iter().filter(|(id, _)| !left.iter().any(|(l, _)| l == id)).map(|(id, t)| json!({ "id": id, "title": t })).collect::<Vec<_>>());
+    out["deleted"] =
+        json!(there.iter().filter(|(id, _)| !left.iter().any(|(l, _)| l == id)).map(|(id, t)| json!({ "id": id, "title": t })).collect::<Vec<_>>());
     if !left.is_empty() {
         out["notDeleted"] = json!(left.iter().map(|(id, _)| id).collect::<Vec<_>>());
     }

@@ -32,10 +32,19 @@ HOROSHOP_DEFAULT_STORE, HOROSHOP_STORES_FILE. An option is stronger.";
 #[derive(Debug, PartialEq)]
 enum Command {
     Serve,
-    Login { name: Option<String>, address: Option<String> },
+    Login {
+        name: Option<String>,
+        address: Option<String>,
+    },
     Doctor,
-    Ops { words: String, markdown: bool },
-    Call { op: String, args: Option<String> },
+    Ops {
+        words: String,
+        markdown: bool,
+    },
+    Call {
+        op: String,
+        args: Option<String>,
+    },
     #[cfg(debug_assertions)]
     Raw(Vec<String>),
     Help,
@@ -118,7 +127,8 @@ pub async fn run(args: impl IntoIterator<Item = String>) -> Result<()> {
 
 async fn call(o: &Overrides, op: &str, args: Option<&str>) -> Result<()> {
     let args: Map<String, Value> = match args {
-        Some(t) => serde_json::from_str(t).map_err(|e| bad_args(format!("The arguments are not a JSON object: {e}")).hint("horoshop-mcp call orders_get '{\"limit\":1}'"))?,
+        Some(t) => serde_json::from_str(t)
+            .map_err(|e| bad_args(format!("The arguments are not a JSON object: {e}")).hint("horoshop-mcp call orders_get '{\"limit\":1}'"))?,
         None => Map::new(),
     };
     let hub = Hub::new(Config::load(o)?)?;

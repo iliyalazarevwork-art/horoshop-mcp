@@ -4,9 +4,9 @@
 //! operation here takes articles and finds the ids itself.
 
 use super::{Ctx, Op};
+use crate::admin::Form;
 use crate::admin::grid::Row;
 use crate::admin::list::Query;
-use crate::admin::Form;
 use crate::admin::session::CHECKCODE;
 use crate::error::{Result, bad_args, needs_confirm, not_found, rejected, unexpected};
 use crate::html;
@@ -142,7 +142,8 @@ pub async fn find_products(c: &Ctx, articles: &[String], ids: &[String]) -> Resu
 
 /// The same products through the public API, by article. An independent view of a write.
 pub async fn export(c: &Ctx, articles: &[String], fields: &[&str]) -> Result<HashMap<String, Value>> {
-    let ask = articles.chunks(EXPORT_PAGE).map(|part| c.api("catalog/export", json!({ "expr": { "article": part }, "limit": part.len(), "includedParams": fields })));
+    let ask =
+        articles.chunks(EXPORT_PAGE).map(|part| c.api("catalog/export", json!({ "expr": { "article": part }, "limit": part.len(), "includedParams": fields })));
     let mut out = HashMap::new();
     for page in try_join_all(ask).await? {
         for p in page["products"].as_array().into_iter().flatten() {
@@ -375,7 +376,8 @@ fn rollback(lines: &[Line]) -> Value {
             v
         })
         .collect();
-    let back: Vec<Line> = lines.iter().filter(|l| l.changes()).map(|l| Line { was: l.price.unwrap_or(l.was), price: l.price.map(|_| l.was), ..l.clone() }).collect();
+    let back: Vec<Line> =
+        lines.iter().filter(|l| l.changes()).map(|l| Line { was: l.price.unwrap_or(l.was), price: l.price.map(|_| l.was), ..l.clone() }).collect();
     let mut out = json!({ "items": items, "dryRun": false });
     if back.len() > MANY_PRODUCTS {
         out["confirmProductCount"] = json!(back.len());
@@ -471,10 +473,16 @@ async fn price_set(c: &Ctx, a: &Args) -> Result<Value> {
     refuse_impossible(&lines)?;
     let blocked = blockers(&lines, &found.missing, a);
     let mut warnings = Vec::new();
-    let low: Vec<&str> = lines.iter().filter(|l| l.changes()).filter(|l| {
-        let (old, price) = (l.price_old.unwrap_or(l.was_old), l.price.unwrap_or(l.was));
-        old > 0.0 && old <= price
-    }).map(|l| l.article.as_str()).take(20).collect();
+    let low: Vec<&str> = lines
+        .iter()
+        .filter(|l| l.changes())
+        .filter(|l| {
+            let (old, price) = (l.price_old.unwrap_or(l.was_old), l.price.unwrap_or(l.was));
+            old > 0.0 && old <= price
+        })
+        .map(|l| l.article.as_str())
+        .take(20)
+        .collect();
     if !low.is_empty() {
         warnings.push(format!("The old price is not higher than the price: {}", low.join(", ")));
     }
@@ -513,7 +521,8 @@ async fn price_set(c: &Ctx, a: &Args) -> Result<Value> {
         .filter_map(|l| {
             let p = after.get(&l.article)?;
             let differs = |k: &str, want: Option<f64>| want.is_some_and(|w| (p[k].as_f64().unwrap_or(-1.0) - w).abs() >= 0.005);
-            (differs("price", l.price) || differs("price_old", l.price_old)).then(|| json!({ "article": l.article, "price": p["price"], "priceOld": p["price_old"] }))
+            (differs("price", l.price) || differs("price_old", l.price_old))
+                .then(|| json!({ "article": l.article, "price": p["price"], "priceOld": p["price_old"] }))
         })
         .collect();
     out["saved"] = json!(wrong.is_empty());
@@ -746,7 +755,8 @@ async fn group_edit(c: &Ctx, a: &Args) -> Result<Value> {
         out["notFound"] = json!(found.missing);
     }
     if a.dry() {
-        let plan: Vec<Value> = articles.iter().map(|x| json!({ "article": x, "now": was(x), "alreadySet": before.get(x).is_some_and(|p| action.holds(p)) })).collect();
+        let plan: Vec<Value> =
+            articles.iter().map(|x| json!({ "article": x, "now": was(x), "alreadySet": before.get(x).is_some_and(|p| action.holds(p)) })).collect();
         out["dryRun"] = json!(true);
         out["products"] = shown(&plan);
         return Ok(out);
@@ -761,7 +771,8 @@ async fn group_edit(c: &Ctx, a: &Args) -> Result<Value> {
         }
         tokio::time::sleep(QUEUE_STEP).await;
     };
-    let rows: Vec<Value> = articles.iter().map(|x| json!({ "article": x, "from": was(x), "to": after.get(x).map_or(Value::Null, |p| action.seen(p)) })).collect();
+    let rows: Vec<Value> =
+        articles.iter().map(|x| json!({ "article": x, "from": was(x), "to": after.get(x).map_or(Value::Null, |p| action.seen(p)) })).collect();
     out["saved"] = json!(left.is_empty());
     out["products"] = shown(&rows);
     if !left.is_empty() {

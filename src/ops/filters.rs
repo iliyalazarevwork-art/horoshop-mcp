@@ -16,7 +16,8 @@ const GROUP: &str = "content";
 const FILTERS: &str = "names[filters][]";
 
 const NAME: &[Param] = &[opt("ua", T::Str, ""), opt("ru", T::Str, "")];
-const SEO: &[Param] = &[opt("seoTitle", T::Str, ""), opt("seoKeywords", T::Str, ""), opt("seoDescription", T::Str, ""), opt("seoText", T::Str, "HTML"), opt("h1", T::Str, "")];
+const SEO: &[Param] =
+    &[opt("seoTitle", T::Str, ""), opt("seoKeywords", T::Str, ""), opt("seoDescription", T::Str, ""), opt("seoText", T::Str, "HTML"), opt("h1", T::Str, "")];
 const BY_LANG: &[Param] = &[opt("ua", T::Obj(SEO), ""), opt("ru", T::Obj(SEO), "")];
 
 pub const OPS: &[Op] = &[

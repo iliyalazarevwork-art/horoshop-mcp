@@ -21,8 +21,8 @@ const PARALLEL: usize = 4;
 const HEAVY: &[&str] = &["description", "marketplace_description"];
 /// The import gives these fields a shape of their own, so «was» has no direct comparison.
 const STRUCTURE: &[&str] = &[
-    "images", "gallery_common", "gallery_360", "gallery", "icons", "residues", "price_levels", "alt_parent", "bind_accessories", "bind_accessories_categories", "bind_gifts",
-    "bind_gifts_categories", "wholesale_prices",
+    "images", "gallery_common", "gallery_360", "gallery", "icons", "residues", "price_levels", "alt_parent", "bind_accessories", "bind_accessories_categories",
+    "bind_gifts", "bind_gifts_categories", "wholesale_prices",
 ];
 
 const EXPR: &[Param] = &[
@@ -192,7 +192,8 @@ async fn get_product(c: &Ctx, a: &Args) -> Result<Value> {
     let p = json!({ "expr": { "article": [article] } });
     let mut list = products(c, p.as_object().cloned().unwrap_or_default(), 0, 2).await?;
     if list.is_empty() {
-        return Err(not_found(format!("There is no product with the article «{article}»")).hint("The article for buyers can differ from the inner one. Search: horoshop_admin_list with entity products and search"));
+        return Err(not_found(format!("There is no product with the article «{article}»"))
+            .hint("The article for buyers can differ from the inner one. Search: horoshop_admin_list with entity products and search"));
     }
     let mut p = list.swap_remove(0);
     tidy(&mut p);
@@ -247,7 +248,8 @@ fn characteristic(at: &str, v: &Value) -> Result<Value> {
                 Ok(Some(x.to_string()))
             }
             Some(Value::Object(m)) if m.contains_key("id") => Err(bad_args(format!("{at}: the store takes the text of a value, not its id"))),
-            Some(_) => Err(bad_args(format!("{at}: one text for all languages")).hint("Different translations belong to the dictionary: horoshop_admin_dictionary_value_set")),
+            Some(_) => Err(bad_args(format!("{at}: one text for all languages"))
+                .hint("Different translations belong to the dictionary: horoshop_admin_dictionary_value_set")),
         }
     };
     if v.is_null() || v == "" {
@@ -304,7 +306,8 @@ fn load(a: &Args) -> Result<Vec<Map<String, Value>>> {
                 }
             }
             if m.get("icons").and_then(Value::as_array).is_some_and(|l| l.iter().any(|x| text_of(x).parse::<i64>().is_ok())) {
-                return Err(bad_args(format!("{article}: icons are titles, not ids. An id becomes a new sticker with this number as its name")).hint("horoshop_icons_export shows the titles"));
+                return Err(bad_args(format!("{article}: icons are titles, not ids. An id becomes a new sticker with this number as its name"))
+                    .hint("horoshop_icons_export shows the titles"));
             }
             Ok(m)
         })
@@ -459,7 +462,11 @@ async fn fit_to_template(c: &Ctx, want: &mut [Map<String, Value>], now: &HashMap
             let have = now.get(&article);
             let Some(Value::Object(ch)) = p.remove("characteristics") else { continue };
             let (moved, kept): (Map<_, _>, Map<_, _>) = ch.into_iter().partition(|(k, _)| of_variant.contains(k));
-            bad.extend(kept.keys().filter(|k| *k != "title" && !own.contains(k) && have.is_none_or(|n| n["characteristics"].get(k.as_str()).is_none())).map(|k| format!("{article}: {k}")));
+            bad.extend(
+                kept.keys()
+                    .filter(|k| *k != "title" && !own.contains(k) && have.is_none_or(|n| n["characteristics"].get(k.as_str()).is_none()))
+                    .map(|k| format!("{article}: {k}")),
+            );
             moved.into_iter().for_each(|(k, v)| {
                 p.entry(k).or_insert(v);
             });
@@ -468,7 +475,11 @@ async fn fit_to_template(c: &Ctx, want: &mut [Map<String, Value>], now: &HashMap
             }
         }
         if !bad.is_empty() {
-            out.push(format!("The template «{title}» of the category {category} has no characteristics {}. The store drops them. It has: {}", bad.join(", "), own.join(", ")));
+            out.push(format!(
+                "The template «{title}» of the category {category} has no characteristics {}. The store drops them. It has: {}",
+                bad.join(", "),
+                own.join(", ")
+            ));
         }
     }
     out
@@ -677,7 +688,8 @@ mod tests {
 
     #[test]
     fn a_big_import_goes_in_parts() {
-        let list: Vec<Map<String, Value>> = (0..10).map(|i| json!({"article": i.to_string(), "description": "x".repeat(1000)}).as_object().unwrap().clone()).collect();
+        let list: Vec<Map<String, Value>> =
+            (0..10).map(|i| json!({"article": i.to_string(), "description": "x".repeat(1000)}).as_object().unwrap().clone()).collect();
         let parts = chunks(&list, 3200);
         assert_eq!(parts.iter().map(Vec::len).collect::<Vec<_>>(), [3, 3, 3, 1]);
         assert_eq!(chunks(&list, 10).len(), 10);

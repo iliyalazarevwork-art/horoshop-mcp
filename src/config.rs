@@ -36,7 +36,6 @@ pub struct Options {
     pub parallel: usize,
     /// Attempts for the widgets of the panel that lose writes from time to time.
     pub widget_retry: usize,
-    pub grid_repair_max: Option<usize>,
     /// The largest body of one catalog import, in bytes.
     pub import_post_limit: usize,
     /// True: a write operation without `dryRun` changes the store at once.
@@ -82,7 +81,6 @@ impl Options {
             max_response: number("HOROSHOP_MAX_RESPONSE_BYTES").or_else(|| number("HOROSHOP_EXPORT_MAX_BYTES")).unwrap_or(40_000).max(1_000),
             parallel: number("HOROSHOP_PARALLEL").unwrap_or(8).clamp(1, 32),
             widget_retry: number("HOROSHOP_WIDGET_RETRY").unwrap_or(5).clamp(1, 20),
-            grid_repair_max: number("HOROSHOP_GRID_REPAIR_MAX"),
             import_post_limit: number("HOROSHOP_IMPORT_POST_LIMIT").unwrap_or(120_000).max(10_000),
             apply_by_default: var("HOROSHOP_WRITE_DEFAULT").is_some_and(|v| v.eq_ignore_ascii_case("apply")),
             read_only: o.read_only || flag("HOROSHOP_READ_ONLY"),
@@ -178,7 +176,11 @@ pub fn config_dir() -> PathBuf {
 
 pub fn cache_dir() -> PathBuf {
     var("HOROSHOP_CACHE_DIR").map(PathBuf::from).unwrap_or_else(|| {
-        var("XDG_CACHE_HOME").map(PathBuf::from).or_else(|| var("LOCALAPPDATA").map(PathBuf::from)).unwrap_or_else(|| home().join(".cache")).join("horoshop-mcp")
+        var("XDG_CACHE_HOME")
+            .map(PathBuf::from)
+            .or_else(|| var("LOCALAPPDATA").map(PathBuf::from))
+            .unwrap_or_else(|| home().join(".cache"))
+            .join("horoshop-mcp")
     })
 }
 
@@ -190,7 +192,8 @@ pub fn stores_file() -> PathBuf {
 pub fn save_store(s: &StoreConf) -> Result<PathBuf> {
     let path = stores_file();
     let mut root: Map<String, Value> = match fs::read_to_string(&path) {
-        Ok(t) => serde_json::from_str(&t).map_err(|e| Error::new(Kind::Config, format!("{}: {e}. Repair the file by hand, this command does not overwrite it", path.display())))?,
+        Ok(t) => serde_json::from_str(&t)
+            .map_err(|e| Error::new(Kind::Config, format!("{}: {e}. Repair the file by hand, this command does not overwrite it", path.display())))?,
         Err(_) => Map::new(),
     };
     let mut one = json!({ "baseUrl": s.base, "login": s.login, "password": s.password });

@@ -194,7 +194,6 @@ pub mod tests {
             max_response: 40_000,
             parallel: 8,
             widget_retry: 1,
-            grid_repair_max: None,
             import_post_limit: 120_000,
             apply_by_default: false,
             read_only: false,

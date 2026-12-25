@@ -50,10 +50,6 @@ impl<'a> Tag<'a> {
         self.raw_attr("class").is_some_and(|c| c.split_ascii_whitespace().any(|x| x == class))
     }
 
-    pub fn attrs(&self) -> impl Iterator<Item = (&'a str, &'a str)> + use<'a> {
-        Attrs { src: self.attrs, pos: 0 }
-    }
-
     pub fn self_closing(&self) -> bool {
         self.attrs.trim_end().ends_with('/')
     }
@@ -154,8 +150,8 @@ impl<'a> Iterator for Tags<'a> {
         loop {
             let lt = self.pos + src.get(self.pos..)?.find('<')?;
             let rest = &src[lt..];
-            if rest.starts_with("<!--") {
-                self.pos = rest[4..].find("-->").map_or(src.len(), |n| lt + 4 + n + 3);
+            if let Some(comment) = rest.strip_prefix("<!--") {
+                self.pos = comment.find("-->").map_or(src.len(), |n| lt + 4 + n + 3);
                 continue;
             }
             let next = b.get(lt + 1).copied().unwrap_or(b' ');
@@ -228,10 +224,6 @@ pub fn close_of<'a>(src: &'a str, open: &Tag<'a>) -> Option<Tag<'a>> {
         }
     }
     None
-}
-
-pub fn by_id<'a>(src: &'a str, id: &str) -> Option<Tag<'a>> {
-    tags(src).find(|t| !t.close && t.raw_attr("id") == Some(id))
 }
 
 /// The visible text: no scripts, no styles, entities decoded, one space between words.
@@ -325,38 +317,6 @@ pub fn js_string<'a>(src: &'a str, name: &str) -> Option<&'a str> {
     None
 }
 
-/// The balanced `{…}` or `[…]` that follows `marker`. Strings are skipped.
-pub fn js_block<'a>(src: &'a str, marker: &str) -> Option<&'a str> {
-    let at = src.find(marker)? + marker.len();
-    let start = at + src[at..].find(['{', '['])?;
-    let b = src.as_bytes();
-    let (mut depth, mut quote, mut escaped) = (0usize, 0u8, false);
-    for (i, &c) in b.iter().enumerate().skip(start) {
-        if quote != 0 {
-            if escaped {
-                escaped = false;
-            } else if c == b'\\' {
-                escaped = true;
-            } else if c == quote {
-                quote = 0;
-            }
-            continue;
-        }
-        match c {
-            b'"' | b'\'' | b'`' => quote = c,
-            b'{' | b'[' => depth += 1,
-            b'}' | b']' => {
-                depth -= 1;
-                if depth == 0 {
-                    return Some(&src[start..=i]);
-                }
-            }
-            _ => {}
-        }
-    }
-    None
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -392,7 +352,7 @@ mod tests {
     #[test]
     fn inner_counts_nested_elements() {
         let s = "<div id=a><div>1</div><div>2</div></div><div>3</div>";
-        assert_eq!(inner(s, &by_id(s, "a").unwrap()), "<div>1</div><div>2</div>");
+        assert_eq!(inner(s, &tags(s).next().unwrap()), "<div>1</div><div>2</div>");
     }
 
     #[test]
@@ -403,11 +363,10 @@ mod tests {
 
     #[test]
     fn javascript_values() {
-        let s = r#"<script>var X = {"GLOBAL_CSRF_TOKEN": 'ab12'}; window.AUTH_TOKEN = "tok"; const json = {"a":{"b":"}"},"c":[1,2]};</script>"#;
+        let s = r#"<script>var X = {"GLOBAL_CSRF_TOKEN": 'ab12'}; window.AUTH_TOKEN = "tok";</script>"#;
         assert_eq!(js_string(s, "GLOBAL_CSRF_TOKEN"), Some("ab12"));
         assert_eq!(js_string(s, "AUTH_TOKEN"), Some("tok"));
         assert_eq!(js_string(s, "MISSING"), None);
-        assert_eq!(js_block(s, "const json ="), Some(r#"{"a":{"b":"}"},"c":[1,2]}"#));
     }
 
     #[test]

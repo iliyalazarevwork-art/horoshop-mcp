@@ -5,11 +5,11 @@
 
 use crate::config::write_private;
 use crate::error::Result;
+use crate::time::now;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use crate::time::now;
 use std::time::Duration;
 
 pub const DAY: Duration = Duration::from_secs(24 * 3600);

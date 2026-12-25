@@ -176,7 +176,8 @@ async fn contacts(c: &Ctx, a: &Args) -> Result<Value> {
     c.admin().submit(&form, &[]).await?;
     let after = rows(&c.admin().form(&t).await?);
     if !equal(&after, &table) {
-        return Err(Error::new(Kind::NotSaved, "The store keeps other contacts than the ones that were sent").details(json!({ "sent": shown(&table), "stored": shown(&after) })));
+        return Err(Error::new(Kind::NotSaved, "The store keeps other contacts than the ones that were sent")
+            .details(json!({ "sent": shown(&table), "stored": shown(&after) })));
     }
     out["saved"] = json!(true);
     Ok(out)
@@ -216,6 +217,10 @@ mod tests {
     fn a_wrong_contact_is_refused() {
         let ask = |v: Value| wanted(&Args(json!({ "contacts": [v] }).as_object().unwrap().clone()), 3);
         assert!(ask(json!({ "type": "phone", "value": "+380670000000" })).is_ok());
-        assert!(ask(json!({ "type": "email", "value": "shop" })).is_err() && ask(json!({ "type": "phone", "value": "call" })).is_err() && ask(json!({ "type": "raw", "value": " " })).is_err());
+        assert!(
+            ask(json!({ "type": "email", "value": "shop" })).is_err()
+                && ask(json!({ "type": "phone", "value": "call" })).is_err()
+                && ask(json!({ "type": "raw", "value": " " })).is_err()
+        );
     }
 }

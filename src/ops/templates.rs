@@ -290,7 +290,8 @@ async fn param_delete(c: &Ctx, a: &Args) -> Result<Value> {
 mod tests {
     use super::*;
 
-    const FORM: &str = "<input type=hidden name='action' value='saveParam'><input name=param[0][title] value='Розмір'><input name=param[0][name] value='rozmir'>
+    const FORM: &str =
+        "<input type=hidden name='action' value='saveParam'><input name=param[0][title] value='Розмір'><input name=param[0][name] value='rozmir'>
         <select name='param[0][group]'><option value='1' selected>A</select><input type=checkbox name=param[0][in_grid]' value='1'>
         <select name='param[0][type]'><option value='select' selected>S</select><select name='param[0][table]'><option value='book_1' selected>x</select>
         <input type='checkbox' name='param[0][multi]' value='1' checked><textarea name='param[0][comment]'>note</textarea>";

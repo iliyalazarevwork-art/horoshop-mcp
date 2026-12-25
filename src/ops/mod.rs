@@ -198,7 +198,8 @@ impl Op {
             s["properties"]["store"] = json!({ "type": "string", "enum": stores });
         }
         if self.access == Access::Read && self.param("pick").is_none() {
-            s["properties"]["pick"] = json!({ "type": "array", "items": { "type": "string" }, "description": "Return only these fields, e.g. [\"orders.order_id\"]" });
+            s["properties"]["pick"] =
+                json!({ "type": "array", "items": { "type": "string" }, "description": "Return only these fields, e.g. [\"orders.order_id\"]" });
         }
         s
     }

@@ -6,8 +6,8 @@ use super::list::Query;
 use super::session::{Admin, Ajax};
 use crate::error::{Error, Kind, Result, bad_args, rejected};
 use crate::html;
-use crate::net::{Req, Resp};
 use crate::net::body::percent_decode;
+use crate::net::{Req, Resp};
 use crate::schema::text_of;
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -109,7 +109,7 @@ fn local(base: &str, location: &str) -> String {
     let host = |u: &str| u.split_once("://").map_or(u, |(_, h)| h).to_string();
     let rest = host(location);
     match rest.strip_prefix(&host(base)) {
-        Some(path) if path.is_empty() => "/".into(),
+        Some("") => "/".into(),
         Some(path) if path.starts_with(['/', '?']) => path.to_string(),
         _ => location.to_string(),
     }
@@ -146,7 +146,9 @@ impl Admin {
         let ask = async {
             let l = self.list(&Query { handler: TABLE, url: Some(LIST.into()), ..Query::default() }).await?;
             if l.missing > 0 {
-                return Err(Error::new(Kind::UnexpectedPage, format!("The table of addresses came without {} of {} rows", l.missing, l.total)).hint("Repeat the call"));
+                return Err(
+                    Error::new(Kind::UnexpectedPage, format!("The table of addresses came without {} of {} rows", l.missing, l.total)).hint("Repeat the call")
+                );
             }
             Ok(pack(&l.rows.iter().filter_map(address).collect::<Vec<_>>()))
         };

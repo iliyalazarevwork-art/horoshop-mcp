@@ -39,7 +39,13 @@ fn secret_key() -> Result<String> {
 }
 
 fn open_browser(url: &str) {
-    let cmd = if cfg!(target_os = "macos") { "open" } else if cfg!(windows) { "explorer" } else { "xdg-open" };
+    let cmd = if cfg!(target_os = "macos") {
+        "open"
+    } else if cfg!(windows) {
+        "explorer"
+    } else {
+        "xdg-open"
+    };
     let _ = std::process::Command::new(cmd).arg(url).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn();
 }
 
@@ -195,7 +201,11 @@ fn form_page(name: &str, url: &str, login: &str, error: &str) -> String {
 
 fn done_page(s: &StoreConf, notes: &[String]) -> String {
     let list: String = notes.iter().map(|n| format!("<li>{}</li>", esc(n))).collect();
-    format!("{STYLE}<h1>Магазин «{}» підключено</h1><p>{}</p><ul style='padding-left:0;list-style:none'>{list}</ul><p>Цю вкладку можна закрити.</p></main>", esc(&s.name), esc(&s.base))
+    format!(
+        "{STYLE}<h1>Магазин «{}» підключено</h1><p>{}</p><ul style='padding-left:0;list-style:none'>{list}</ul><p>Цю вкладку можна закрити.</p></main>",
+        esc(&s.name),
+        esc(&s.base)
+    )
 }
 
 #[cfg(test)]

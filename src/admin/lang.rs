@@ -57,7 +57,12 @@ impl Admin {
         let mut off: Vec<&str> = codes.iter().copied().filter(|c| known.iter().any(|l| l.code == *c && !l.editable)).collect();
         off.sort_unstable();
         off.dedup();
-        Ok((!off.is_empty()).then(|| format!("The languages {} are off in this store: it says «saved» and can drop these texts. Turn a language on with horoshop_admin_language_set", off.join(", "))))
+        Ok((!off.is_empty()).then(|| {
+            format!(
+                "The languages {} are off in this store: it says «saved» and can drop these texts. Turn a language on with horoshop_admin_language_set",
+                off.join(", ")
+            )
+        }))
     }
 }
 
@@ -71,7 +76,9 @@ mod tests {
 
     #[test]
     fn the_list_of_the_panel_is_read() {
-        let l = parse(&json!([{"id":3,"title":"ua","enabled":true,"language_iso":"uk","is_displayed_in_admin":true,"is_main":true},{"id":1,"enabled":false,"is_displayed_in_admin":false,"is_main":false}]));
+        let l = parse(
+            &json!([{"id":3,"title":"ua","enabled":true,"language_iso":"uk","is_displayed_in_admin":true,"is_main":true},{"id":1,"enabled":false,"is_displayed_in_admin":false,"is_main":false}]),
+        );
         assert_eq!(l[0], Lang { id: 3, code: "ua", enabled: true, editable: true, main: true });
         assert!(!l[1].editable && l[1].code == "ru");
     }

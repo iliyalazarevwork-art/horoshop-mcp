@@ -6,10 +6,10 @@
 use crate::config::{StoreConf, write_private};
 use crate::error::{Error, Kind, Result, rejected};
 use crate::net::{Http, Req};
+use crate::time::now;
 use serde_json::{Map, Value, json};
 use std::path::PathBuf;
 use std::sync::Mutex;
-use crate::time::now;
 
 const TOKEN_LIFE: u64 = 600;
 /// A token that ends in a moment is already too old for a long export.
@@ -132,9 +132,11 @@ fn read(func: &str, v: &Value) -> Result<ApiOut> {
         Error::new(Kind::Auth, text)
     } else if code == 429 {
         let wait: String = message.chars().skip_while(|c| !c.is_ascii_digit()).take_while(char::is_ascii_digit).collect();
-        Error::new(Kind::RateLimited, text).hint(format!("Wait {} seconds. The store limits the requests per hour", if wait.is_empty() { "some" } else { &wait }))
+        Error::new(Kind::RateLimited, text)
+            .hint(format!("Wait {} seconds. The store limits the requests per hour", if wait.is_empty() { "some" } else { &wait }))
     } else if code == 409 && message.contains("Api module") {
-        Error::new(Kind::ApiModuleOff, text).hint("The API module of this store is off. Only the support of Horoshop turns it on. The admin operations work without it")
+        Error::new(Kind::ApiModuleOff, text)
+            .hint("The API module of this store is off. Only the support of Horoshop turns it on. The admin operations work without it")
     } else {
         rejected(text)
     })
@@ -153,7 +155,10 @@ mod tests {
         assert_eq!(read("f", &json!({"status":"EMPTY","response":[]})).unwrap().status, "EMPTY");
         assert_eq!(kind(json!({"status":"UNAUTHORIZED","response":{"message":"Incorrect auth data"}})), Kind::Auth);
         assert_eq!(kind(json!({"status":"HTTP_ERROR","response":{"code":401,"message":"x"}})), Kind::Auth);
-        assert_eq!(kind(json!({"status":"HTTP_ERROR","response":{"code":409,"message":"Api module is not available. Please contact support."}})), Kind::ApiModuleOff);
+        assert_eq!(
+            kind(json!({"status":"HTTP_ERROR","response":{"code":409,"message":"Api module is not available. Please contact support."}})),
+            Kind::ApiModuleOff
+        );
         assert_eq!(kind(json!({"status":"UNDEFINED_FUNCTION"})), Kind::Rejected);
         let e = read("f", &json!({"status":"HTTP_ERROR","response":{"code":429,"message":"Limit. Retry after 2676 seconds"}})).unwrap_err();
         assert!(e.kind == Kind::RateLimited && e.hint.unwrap().contains("2676"));

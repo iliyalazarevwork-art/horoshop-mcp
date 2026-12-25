@@ -77,7 +77,14 @@ impl Ajax {
 
     /// The words that the panel shows to a person.
     pub fn message(&self) -> String {
-        for v in [&self.response["message"], &self.response["error_message"], &self.body["message"], &self.body["errorsList"], &self.response["errors"], &self.response] {
+        for v in [
+            &self.response["message"],
+            &self.response["error_message"],
+            &self.body["message"],
+            &self.body["errorsList"],
+            &self.response["errors"],
+            &self.response,
+        ] {
             match v {
                 Value::String(s) if !s.is_empty() => return html::text(s),
                 Value::Array(a) if !a.is_empty() => return Value::Array(a.clone()).to_string(),
@@ -132,7 +139,18 @@ impl Admin {
             session.jar = Jar::from_json(&v["cookies"]);
         }
         let gate = Semaphore::new(opts.parallel);
-        Self { http, conf, opts, memo, session: Mutex::new(session), slot, login: tokio::sync::Mutex::new(()), gate, lists: Mutex::default(), filters: Mutex::default() }
+        Self {
+            http,
+            conf,
+            opts,
+            memo,
+            session: Mutex::new(session),
+            slot,
+            login: tokio::sync::Mutex::new(()),
+            gate,
+            lists: Mutex::default(),
+            filters: Mutex::default(),
+        }
     }
 
     /// The lock of one list. Hold it while the filter or the page size matters.
@@ -209,7 +227,8 @@ impl Admin {
         self.log_in(Some(age)).await?;
         let (res, _) = self.once(&req).await?;
         if expired(&req.path, &res) {
-            return Err(Error::new(Kind::Auth, format!("The admin panel does not give access to {}", req.path.split('?').next().unwrap_or(""))) .hint("The role of this user has no right for this section"));
+            return Err(Error::new(Kind::Auth, format!("The admin panel does not give access to {}", req.path.split('?').next().unwrap_or("")))
+                .hint("The role of this user has no right for this section"));
         }
         Ok(res)
     }
@@ -251,7 +270,8 @@ impl Admin {
                     tokio::time::sleep(Duration::from_millis(300 * u64::from(tries))).await;
                 }
                 Err(e) if e.kind == Kind::Network && !req.is_safe() => {
-                    return Err(Error::new(Kind::Network, format!("{}. The store can have the change already", e.message)).hint("Read the record before you repeat the write"));
+                    return Err(Error::new(Kind::Network, format!("{}. The store can have the change already", e.message))
+                        .hint("Read the record before you repeat the write"));
                 }
                 Err(e) => return Err(e),
             }
@@ -265,7 +285,8 @@ impl Admin {
         let r = self.send(Req::get(path)).await?;
         match r.status {
             200..=299 => Ok(r.text().into_owned()),
-            404 | 503 => Err(Error::new(Kind::NotFound, format!("The panel has no page {short} (HTTP {})", r.status)).hint("The record with this id does not exist, or this store does not have the section")),
+            404 | 503 => Err(Error::new(Kind::NotFound, format!("The panel has no page {short} (HTTP {})", r.status))
+                .hint("The record with this id does not exist, or this store does not have the section")),
             s => Err(unexpected(format!("{short}: HTTP {s}"))),
         }
     }
@@ -326,10 +347,6 @@ impl Admin {
     pub fn forget_csrf(&self) {
         lock(&self.session).csrf = None;
     }
-
-    pub fn conf_name(&self) -> &str {
-        &self.conf.name
-    }
 }
 
 #[cfg(test)]
@@ -366,7 +383,9 @@ mod tests {
 
     #[test]
     fn messages_of_the_panel_become_words() {
-        let a = Ajax { http: 200, status: "ERROR".into(), response: json!({"message":"<b>Ціна</b>&nbsp;порожня"}), body: Value::Null, text: String::new() };
+        let a = Ajax {
+            http: 200, status: "ERROR".into(), response: json!({"message":"<b>Ціна</b>&nbsp;порожня"}), body: Value::Null, text: String::new()
+        };
         assert_eq!(a.message(), "Ціна порожня");
         assert!(a.done("Save").unwrap_err().message.contains("Ціна порожня"));
     }

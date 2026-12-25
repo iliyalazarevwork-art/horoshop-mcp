@@ -91,7 +91,14 @@ async fn generate(c: &Ctx, a: &Args) -> Result<Value> {
     let q = alike(&o)?;
     let before: HashSet<String> = c.admin().list(&q).await?.rows.into_iter().map(|r| r.id).collect();
     let (amount, count, uses) = (plain(o.amount), o.count.to_string(), o.uses.to_string());
-    let mut fields = vec![("load", "generate_coupons"), ("type", if o.certificate { "1" } else { "2" }), ("amount", &amount), ("count", &count), ("date_to", &o.until), ("checkcode", CHECKCODE)];
+    let mut fields = vec![
+        ("load", "generate_coupons"),
+        ("type", if o.certificate { "1" } else { "2" }),
+        ("amount", &amount),
+        ("count", &count),
+        ("date_to", &o.until),
+        ("checkcode", CHECKCODE),
+    ];
     if !o.certificate {
         fields.push(("quantity", &uses));
     }
@@ -100,7 +107,8 @@ async fn generate(c: &Ctx, a: &Args) -> Result<Value> {
     let code = after.columns.iter().find(|c| c.kind == "input").and_then(|c| after.headers.iter().position(|h| *h == c.label));
     let new: Vec<_> = after.rows.iter().filter(|r| !before.contains(&r.id)).collect();
     if (new.len() as i64) < o.count {
-        return Err(Error::new(Kind::NotSaved, format!("The store answered OK, but the list has {} new codes of {}", new.len(), o.count)).hint("horoshop_admin_list entity=coupons shows what is there"));
+        return Err(Error::new(Kind::NotSaved, format!("The store answered OK, but the list has {} new codes of {}", new.len(), o.count))
+            .hint("horoshop_admin_list entity=coupons shows what is there"));
     }
     out["created"] = json!(new.len());
     out["codes"] = json!(new.iter().take(CODES).map(|r| json!({ "id": r.id, "code": code.and_then(|i| r.cells.get(i)) })).collect::<Vec<_>>());
@@ -123,7 +131,15 @@ mod tests {
         let ok = json!({ "kind": "coupon", "amount": 10, "count": 2, "validUntil": "2099-01-01" });
         let o = order(&args(ok.clone())).unwrap();
         assert_eq!((o.uses, plain(o.amount).as_str(), plain(12.5).as_str()), (USES, "10", "12.5"));
-        for (key, bad) in [("amount", json!(0)), ("amount", json!(120)), ("count", json!(0)), ("count", json!(600_000)), ("validUntil", json!("2020-01-01")), ("validUntil", json!("01.01.2099")), ("usesPerCoupon", json!(0))] {
+        for (key, bad) in [
+            ("amount", json!(0)),
+            ("amount", json!(120)),
+            ("count", json!(0)),
+            ("count", json!(600_000)),
+            ("validUntil", json!("2020-01-01")),
+            ("validUntil", json!("01.01.2099")),
+            ("usesPerCoupon", json!(0)),
+        ] {
             let mut v = ok.clone();
             v[key] = bad.clone();
             assert!(order(&args(v)).is_err(), "{key} {bad}");

@@ -94,10 +94,15 @@ async fn read_back(c: &Ctx, id: &str) -> Result<Value> {
 }
 
 fn tidy(b: &Value) -> Value {
-    let texts: Vec<Value> = b["localizable"].as_array().into_iter().flatten().map(|l| {
-        let s: Value = l["settings"].as_str().and_then(|s| serde_json::from_str(s).ok()).unwrap_or_else(|| l["settings"].clone());
-        json!({ "lang": l["iso"], "title": l["title"], "image": s["image"], "link": s["link"]["value"], "alt": s["image_alt"] })
-    }).collect();
+    let texts: Vec<Value> = b["localizable"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|l| {
+            let s: Value = l["settings"].as_str().and_then(|s| serde_json::from_str(s).ok()).unwrap_or_else(|| l["settings"].clone());
+            json!({ "lang": l["iso"], "title": l["title"], "image": s["image"], "link": s["link"]["value"], "alt": s["image_alt"] })
+        })
+        .collect();
     let pages: Vec<&Value> = b["pages"].as_array().into_iter().flatten().map(|p| &p["id"]).collect();
     json!({ "section": b["section"], "template": b["template"], "enabled": b["enabled"], "pages": pages, "texts": texts })
 }
