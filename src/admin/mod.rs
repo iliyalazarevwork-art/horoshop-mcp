@@ -8,6 +8,7 @@ pub mod grid;
 pub mod kinds;
 pub mod lang;
 pub mod list;
+pub mod orders;
 pub mod pages;
 pub mod session;
 pub mod template;
