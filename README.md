@@ -16,7 +16,8 @@ A fast [MCP](https://modelcontextprotocol.io/) server for stores on [Horoshop](h
 | | horoshop-mcp | A Node.js server with the same tools |
 |---|---:|---:|
 | Start | 5 ms | 150 ms |
-| List of tools for the model | 121 KB | 315 KB |
+| Memory after the start | 8 MB | 93 MB |
+| List of tools for the model | 121 KB | 320 KB |
 | The same in the `compact` set | 3 KB | no such set |
 
 Typical calls on a test store, in milliseconds (the median of five runs):
