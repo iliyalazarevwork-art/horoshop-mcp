@@ -1,0 +1,243 @@
+//! All stores of the user and the one door to every operation.
+
+use crate::config::{self, Config, Options, StoreConf};
+use crate::error::{Error, Kind, Result, bad_args, not_found};
+use crate::ops::{self, Access, Ctx, Op};
+use crate::output;
+use crate::schema::{self, Args};
+use crate::store::Store;
+use serde_json::{Map, Value, json};
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+
+pub struct Hub {
+    pub options: Arc<Options>,
+    stores: Vec<StoreConf>,
+    default: Option<String>,
+    /// Where the stores came from: a variable or a file.
+    pub source: String,
+    open: Mutex<HashMap<String, Arc<Store>>>,
+    set: ToolSet,
+}
+
+/// Which operations the client can see and call.
+#[derive(Debug, Clone, Default)]
+pub struct ToolSet {
+    /// Only the search, the call and the batch are tools. They reach the other operations.
+    pub compact: bool,
+    /// Groups and names. Empty: every operation.
+    only: Vec<String>,
+}
+
+impl ToolSet {
+    /// `all`, `compact`, `orders,catalog`, `compact,orders`, `horoshop_orders_get`.
+    pub fn parse(text: &str) -> Result<ToolSet> {
+        let mut s = ToolSet::default();
+        for w in text.split([',', ' ']).map(str::trim).filter(|w| !w.is_empty()) {
+            match w {
+                "all" => {}
+                "compact" => s.compact = true,
+                _ if ops::all().any(|o| o.group == w) => s.only.push(w.into()),
+                _ => match ops::find(w) {
+                    Some(o) => s.only.push(o.name.into()),
+                    None => {
+                        let mut groups: Vec<&str> = ops::all().map(|o| o.group).collect();
+                        groups.dedup();
+                        return Err(Error::new(Kind::Config, format!("HOROSHOP_TOOLS: there is no group and no operation «{w}»"))
+                            .hint(format!("Use all, compact or groups: {}", groups.join(", "))));
+                    }
+                },
+            }
+        }
+        Ok(s)
+    }
+
+    pub fn allows(&self, op: &Op) -> bool {
+        self.only.is_empty() || op.group == META || self.only.iter().any(|w| w == op.group || w == op.name)
+    }
+
+    /// True when the operation is a tool of its own in the list. The search and the
+    /// call are only in the compact set: with a full list they say nothing new.
+    pub fn lists(&self, op: &Op) -> bool {
+        if op.group == META {
+            return self.compact || op.name == "horoshop_batch";
+        }
+        !self.compact && self.allows(op)
+    }
+}
+
+/// The group of the operations that work with other operations.
+pub const META: &str = "meta";
+
+/// The parameters that every operation accepts.
+struct Common {
+    store: Option<String>,
+    pick: Vec<String>,
+    allow_large: bool,
+}
+
+impl Common {
+    fn take(op: &Op, args: &mut Map<String, Value>) -> Result<Common> {
+        let mut own = |k: &str| if op.param(k).is_some() { None } else { args.remove(k) };
+        let pick = match own("pick").or_else(|| own("fieldsOnly")) {
+            None | Some(Value::Null) => Vec::new(),
+            Some(Value::String(s)) if s.trim_start().starts_with('[') => serde_json::from_str(&s).map_err(|_| bad_args("pick is a list of field names"))?,
+            Some(Value::String(s)) => s.split(',').map(|p| p.trim().to_string()).filter(|p| !p.is_empty()).collect(),
+            Some(Value::Array(a)) => a.iter().map(schema::text_of).collect(),
+            Some(_) => return Err(bad_args("pick is a list of field names")),
+        };
+        let store = own("store").map(|v| schema::text_of(&v)).filter(|s| !s.is_empty());
+        let allow_large = own("allowLarge").is_some_and(|v| matches!(schema::text_of(&v).as_str(), "1" | "true"));
+        Ok(Common { store, pick, allow_large })
+    }
+}
+
+/// The result of one call and how long it may be for the model.
+#[derive(Debug)]
+pub struct Answer {
+    pub value: Value,
+    pub allow_large: bool,
+}
+
+impl Hub {
+    pub fn new(c: Config) -> Result<Arc<Hub>> {
+        let set = ToolSet::parse(&c.options.tools)?;
+        Ok(Arc::new(Hub { options: Arc::new(c.options), stores: c.stores, default: c.default_store, source: c.source, open: Mutex::default(), set }))
+    }
+
+    pub fn tool_set(&self) -> &ToolSet {
+        &self.set
+    }
+
+    pub fn stores(&self) -> &[StoreConf] {
+        &self.stores
+    }
+
+    pub fn default_store(&self) -> Option<&str> {
+        self.default.as_deref().or_else(|| (self.stores.len() == 1).then(|| self.stores[0].name.as_str()))
+    }
+
+    /// Opens a store by its name or its domain. Without a name it takes the default one.
+    /// With several stores and no default it asks: a guess can change the wrong store.
+    pub fn store(&self, name: Option<&str>) -> Result<Arc<Store>> {
+        if self.stores.is_empty() {
+            return Err(Error::new(Kind::Config, format!("No store is configured in {}", self.source)).hint("A person runs in a terminal: horoshop-mcp login"));
+        }
+        let Some(want) = name.or_else(|| self.default_store()) else {
+            return Err(bad_args(format!("There are several stores. Say which one: store = {}", config::names(&self.stores))));
+        };
+        let host = |s: &StoreConf| s.base.split("://").nth(1).unwrap_or("").to_string();
+        let conf = self
+            .stores
+            .iter()
+            .find(|s| s.name.eq_ignore_ascii_case(want))
+            .or_else(|| self.stores.iter().find(|s| host(s) == want.trim_start_matches("https://").trim_end_matches('/')))
+            .ok_or_else(|| not_found(format!("There is no store «{want}»")).hint(format!("Stores: {}", config::names(&self.stores))))?;
+        let mut open = self.open.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(s) = open.get(&conf.name) {
+            return Ok(s.clone());
+        }
+        let s = Arc::new(Store::new(conf.clone(), self.options.clone())?);
+        open.insert(conf.name.clone(), s.clone());
+        Ok(s)
+    }
+
+    /// Finds an operation that this server may run.
+    pub fn op(&self, name: &str) -> Result<&'static Op> {
+        let op = ops::find(name).ok_or_else(|| {
+            let like: Vec<&str> = ops::search::search(name, None, 5).into_iter().map(|o| o.name).collect();
+            not_found(format!("There is no operation «{name}»")).hint(format!("Similar: {}. horoshop_find searches by words", like.join(", ")))
+        })?;
+        if !self.set.allows(op) {
+            return Err(Error::new(Kind::BadArgs, format!("{} is off in this server (HOROSHOP_TOOLS)", op.name)));
+        }
+        Ok(op)
+    }
+
+    /// Runs one operation: checks the arguments, sets the dry run, picks the fields.
+    pub async fn call(self: &Arc<Self>, name: &str, args: Map<String, Value>) -> Result<Answer> {
+        let op = self.op(name)?;
+        self.run(op, args).await
+    }
+
+    pub async fn run(self: &Arc<Self>, op: &'static Op, mut args: Map<String, Value>) -> Result<Answer> {
+        let common = Common::take(op, &mut args)?;
+        let mut args = Args(schema::fit_object(op.params, "", args)?);
+        if op.has_dry_run() && !args.has("dryRun") {
+            args.0.insert("dryRun".into(), json!(!self.options.apply_by_default));
+        }
+        let writes = op.access != Access::Read && !(op.has_dry_run() && args.dry());
+        if writes && self.options.read_only {
+            return Err(Error::new(Kind::BadArgs, "This server is read-only (HOROSHOP_READ_ONLY)").hint("A call with dryRun:true shows the plan"));
+        }
+        let store = if matches!(op.group, META | "setup") { None } else { Some(self.store(common.store.as_deref())?) };
+        let ctx = Ctx { store, hub: self.clone() };
+        let value = (op.run)(&ctx, &args).await?;
+        let value = if common.pick.is_empty() { value } else { output::pick(&value, &common.pick) };
+        Ok(Answer { value, allow_large: common.allow_large })
+    }
+
+    /// The answer as text for the model, not longer than the limit.
+    pub fn render(&self, a: &Answer) -> String {
+        output::render(&a.value, if a.allow_large { usize::MAX } else { self.options.max_response })
+    }
+}
+
+#[cfg(test)]
+pub mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    pub fn options() -> Options {
+        Options {
+            timeout: Duration::from_secs(5),
+            max_response: 40_000,
+            parallel: 8,
+            widget_retry: 1,
+            grid_repair_max: None,
+            import_post_limit: 120_000,
+            apply_by_default: false,
+            read_only: false,
+            tools: "all".into(),
+        }
+    }
+
+    pub fn hub(stores: &str, change: impl Fn(&mut Options)) -> Arc<Hub> {
+        let mut options = options();
+        change(&mut options);
+        let stores = config::parse_stores(stores, "test").unwrap();
+        Hub::new(Config { stores, default_store: None, options, source: "test".into() }).unwrap()
+    }
+
+    const TWO: &str = r#"{"a":{"baseUrl":"https://a.ua","login":"l","password":"p"},"b":{"baseUrl":"https://b.ua","login":"l","password":"p"}}"#;
+
+    #[test]
+    fn two_stores_without_a_default_are_a_question() {
+        let h = hub(TWO, |_| ());
+        let e = h.store(None).err().unwrap();
+        assert!(e.message.contains("a, b"), "{e}");
+        assert_eq!(h.store(Some("B")).unwrap().name, "b");
+        assert_eq!(h.store(Some("https://a.ua/")).unwrap().name, "a");
+        assert_eq!(h.store(Some("c")).err().unwrap().kind, Kind::NotFound);
+    }
+
+    #[test]
+    fn a_tool_set_limits_the_list_and_the_calls() {
+        let s = ToolSet::parse("orders").unwrap();
+        let (orders, catalog) = (ops::find("orders_get").unwrap(), ops::find("catalog_export").unwrap());
+        assert!(s.allows(orders) && s.lists(orders) && !s.allows(catalog));
+        let s = ToolSet::parse("compact, orders").unwrap();
+        assert!(s.allows(orders) && !s.lists(orders) && !s.allows(catalog));
+        let s = ToolSet::parse("all").unwrap();
+        assert!(s.lists(catalog));
+        assert!(ToolSet::parse("order").unwrap_err().hint.unwrap().contains("orders"));
+    }
+
+    #[tokio::test]
+    async fn a_read_only_server_refuses_a_write_before_the_network() {
+        let h = hub(TWO, |o| o.read_only = true);
+        let args = json!({"store":"a","orders":[{"order_id":1,"status":2}],"dryRun":false});
+        let e = h.call("orders_update", args.as_object().unwrap().clone()).await.unwrap_err();
+        assert!(e.message.contains("read-only"), "{e}");
+    }
+}

@@ -1,0 +1,140 @@
+//! Stores and access.
+
+use super::{Ctx, Op, orders};
+use crate::error::{Result, bad_args};
+use crate::net::Req;
+use crate::op;
+use crate::schema::{Args, DRY, T, opt, req};
+use crate::store::Store;
+use futures_util::future::join_all;
+use serde_json::{Value, json};
+use std::time::Instant;
+
+const GROUP: &str = "setup";
+
+pub const OPS: &[Op] = &[
+    op!(Read "horoshop_list_stores", "Stores", "The names and the addresses of the configured stores. Never shows logins.",
+        "магазини магазины список", [], list_stores),
+    op!(Read "horoshop_check_auth", "Check the access",
+        "Checks the public API and the admin panel of a store. Without `store` it checks every store.",
+        "перевірити доступ проверить доступ логін вхід вход пароль", [opt("store", T::Str, "Store name")], check_auth),
+];
+
+/// Direct access to the public API.
+pub mod direct {
+    use super::*;
+    const GROUP: &str = "api";
+
+    pub const OPS: &[Op] = &[
+        op!(Read "horoshop_auth", "Get an API token", "Gets a token for the public API and keeps it. The answer never contains the token.",
+            "токен авторизація", [opt("force_refresh", T::Bool, "Log in again also when the token is alive")], auth),
+        op!(Write "horoshop_call_api", "Call an API function",
+            "Calls any function of the public API by its name, for functions that have no operation here. Functions that change data show the plan first.",
+            "довільний виклик произвольный вызов функция апи",
+            [req("function_name", T::Str, "e.g. catalog/export"), opt("params", T::Map, "Parameters without the token"), DRY], call_api),
+    ];
+}
+
+async fn list_stores(c: &Ctx, _: &Args) -> Result<Value> {
+    let default = c.hub.default_store();
+    let stores: Vec<Value> = c.hub.stores().iter().map(|s| json!({ "name": s.name, "url": s.base, "default": default == Some(s.name.as_str()) })).collect();
+    if stores.is_empty() {
+        return Ok(json!({ "stores": [], "how": format!("No store in {}. A person runs in a terminal: horoshop-mcp login", c.hub.source) }));
+    }
+    Ok(json!({ "stores": stores }))
+}
+
+async fn check_auth(c: &Ctx, a: &Args) -> Result<Value> {
+    let names: Vec<String> = match a.str("store") {
+        Some(s) => vec![s.to_string()],
+        None => c.hub.stores().iter().map(|s| s.name.clone()).collect(),
+    };
+    if names.is_empty() {
+        return list_stores(c, a).await;
+    }
+    let checks = names.iter().map(|n| async move {
+        let s = c.hub.store(Some(n))?;
+        Ok(check_one(&s).await)
+    });
+    Ok(json!({ "stores": join_all(checks).await.into_iter().collect::<Result<Vec<_>>>()? }))
+}
+
+async fn check_one(s: &Store) -> Value {
+    let timed = |start: Instant, r: Result<Value>| match r {
+        Ok(mut v) => {
+            v["ok"] = json!(true);
+            v["ms"] = json!(start.elapsed().as_millis() as u64);
+            v
+        }
+        Err(e) => {
+            let mut v = e.to_json();
+            v["ok"] = json!(false);
+            v
+        }
+    };
+    let api = async {
+        let t = Instant::now();
+        timed(t, s.api.call("currency/export", json!({ "iso": ["UAH"] })).await.map(|_| json!({})))
+    };
+    let admin = async {
+        let t = Instant::now();
+        let who = async {
+            let v = s.admin.core(Req::get_json("/core-api/admin/security/logged_user")).await?;
+            Ok(json!({ "role": v["user"]["role"] }))
+        };
+        timed(t, who.await)
+    };
+    let (api, admin) = tokio::join!(api, admin);
+    json!({ "store": s.name, "api": api, "adminPanel": admin })
+}
+
+async fn auth(c: &Ctx, a: &Args) -> Result<Value> {
+    if a.flag("force_refresh") {
+        c.store().api.check().await?;
+    } else {
+        c.api("currency/export", json!({ "iso": ["UAH"] })).await?;
+    }
+    Ok(json!({ "authenticated": true, "note": "Every call uses the token by itself" }))
+}
+
+/// Functions that only read end with one of these.
+fn only_reads(func: &str) -> bool {
+    let last = func.trim_matches('/').rsplit('/').next().unwrap_or("");
+    last.starts_with("export") || last.starts_with("get") || last == "auth"
+}
+
+async fn call_api(c: &Ctx, a: &Args) -> Result<Value> {
+    let func = match a.need("function_name")?.trim_matches('/').trim_start_matches("api/") {
+        // Names from another server that the store does not have.
+        "orders/export" => "orders/get",
+        "catalog/get" => "catalog/export",
+        "orders/status" => "orders/get_available_statuses",
+        "auth" => return Err(bad_args("Use horoshop_auth: this server keeps the token to itself")),
+        f => f,
+    };
+    let ok = |c: char| c.is_ascii_alphanumeric() || matches!(c, '/' | '-' | '_');
+    if func.is_empty() || !func.chars().all(ok) {
+        return Err(bad_args(format!("«{func}» is not a function name")));
+    }
+    let params = a.get("params").cloned().unwrap_or_else(|| json!({}));
+    if !only_reads(func) && a.dry() {
+        return Ok(orders::will_send(func, &params));
+    }
+    let out = c.store().api.call(func, params).await?;
+    Ok(json!({ "status": out.status, "response": out.response }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_function_that_writes_is_known_by_its_name() {
+        for f in ["catalog/export", "orders/get", "orders/get_available_statuses", "payment/exportMethods"] {
+            assert!(only_reads(f), "{f}");
+        }
+        for f in ["catalog/import", "orders/update", "hooks/subscribe", "productSet/remove", "catalog/processImages"] {
+            assert!(!only_reads(f), "{f}");
+        }
+    }
+}

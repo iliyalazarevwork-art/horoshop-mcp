@@ -1,0 +1,9 @@
+/target
+/tmp
+.env
+.env.*
+stores.json
+*.har
+.DS_Store
+
+/.claude

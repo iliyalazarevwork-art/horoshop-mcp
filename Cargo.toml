@@ -1,0 +1,32 @@
+[package]
+name = "horoshop-mcp"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT"
+authors = ["Illia Lazariev"]
+description = "Fast MCP server for Horoshop stores: public API, admin panel and storefront in one small binary"
+keywords = ["mcp", "horoshop", "ecommerce"]
+categories = ["command-line-utilities"]
+readme = "README.md"
+exclude = [".claude", ".github", "docs/research"]
+
+[dependencies]
+tokio = { version = "1.55", features = ["rt-multi-thread", "macros", "io-std", "io-util", "sync", "time", "net"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "http2", "gzip", "brotli"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+regex = { version = "1", default-features = false, features = ["std", "perf", "unicode-case", "unicode-perl"] }
+base64 = "0.23"
+sha2 = "0.11"
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+strip = true
+
+[profile.dev.package."*"]
+opt-level = 2
+
+[lints.rust]
+unsafe_code = "forbid"

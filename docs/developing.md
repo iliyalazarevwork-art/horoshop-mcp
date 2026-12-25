@@ -1,0 +1,100 @@
+# How to add an operation
+
+An operation is data: a name, a text, the parameters and one async function. One list (`src/ops/mod.rs`, `MODULES`) feeds the MCP tools, the search, the batch, the command line and the documentation. You never touch those parts.
+
+```
+src/ops/<module>.rs   operations            uses  Ctx, Args
+src/admin/            the admin panel       forms, lists, pages, languages, templates, widgets
+src/api.rs            the public API        token, limits, errors
+src/html.rs           a fast HTML scanner   tags, text, attributes
+src/schema.rs         parameter types       checks the arguments before your function runs
+src/hub.rs            the only door         store, dryRun default, read-only, pick
+```
+
+## The pattern
+
+```rust
+use super::{Ctx, Op};
+use crate::admin::Edit;
+use crate::admin::kinds;
+use crate::error::{Result, bad_args, not_found};
+use crate::op;
+use crate::schema::{Args, DRY, LANG, T, opt, req};
+use serde_json::{Value, json};
+
+const GROUP: &str = "content";
+
+pub const OPS: &[Op] = &[
+    op!(Write "horoshop_admin_brand_title_set", "Rename a brand",
+        "One or two sentences: what it does and the trap that a caller cannot guess.",
+        "перейменувати бренд переименовать",          // words of people, Ukrainian and Russian, for the search
+        [req("id", T::Id, "Brand id"), req("title", T::Str, "New title"), opt("lang", LANG, "Default: the main language"), DRY],
+        brand_title_set),
+];
+
+async fn brand_title_set(c: &Ctx, a: &Args) -> Result<Value> {
+    let mut e = Edit::default();
+    e.named("title", "names[i18n][3][title]", a.need("title")?);
+    let t = c.admin().target(kinds::find("brands")?, a.need("id")?, None).await?;
+    c.admin().edit(&t, &e, a.dry()).await          // plan, save, second read, report
+}
+```
+
+`op!(Read|Write|Destructive "name", "Title", "about", "words", [params], function)`. `Read` changes nothing and has no `DRY`. `Write` changes data. `Destructive` deletes, or cannot be taken back, or changes many records. Every `Write` and `Destructive` has `DRY`. Then add `your_module::OPS` to `MODULES` and `pub mod your_module;`.
+
+Parameter types: `T::Str, Int, Num, Bool, Id, Any, Map, Enum(&["a"]), IntEnum(&[0,1]), List(&T::Str), Many(&T::Int)` (one value or a list), `Obj(PARAMS)`. The check is done before your function: unknown names, missing names and wrong types never reach you. An `Id` arrives as text.
+
+`Args`: `need("x")?` (required text or id), `str`, `int`, `num`, `bool` (all `Option`), `flag("x")` (true only when given), `list`, `strs`, `obj`, `map`, `has`, `get`, `dry()`.
+
+## Helpers. Use them, do not write a second one
+
+| Need | Call |
+|---|---|
+| Public API | `c.api("orders/get", json!({…})).await?` gives `response` |
+| Read a form | `c.admin().form(&target).await?` then `form.get(name)`, `show`, `label`, `select_of`, `names`, `knows` |
+| Change a record | `Edit` + `c.admin().edit(&target, &edit, dry)`: plan «from → to», save, second read, error `not_saved` with details |
+| Create a record | `c.admin().create(kind, parent, &edit, dry)`: the answer has `id` |
+| Address of a record | `c.admin().target(kinds::find("banners")?, id, parent)`; a settings page: `Target { url: Some("/adminLegacy/utils/…php".into()), ..Target::default() }` |
+| A list | `c.admin().list(&Query::all(handler).under(parent).text("Назва", "abc").first(50)).await?` gives `rows`, `total`, `headers` |
+| Rows as JSON | `grid::to_json(&l.rows, &l.headers)` |
+| Change cells of a list | `c.admin().grid_update(handler, &rows)`; delete rows: `grid_delete` |
+| Pages and categories | `c.admin().page_by("Каталог / Одяг" or "1060").await?`, `c.admin().pages()` |
+| New page address | `c.admin().slug(wanted, PAGE_ADDRESS, record_id_or_0, parent_page_id)` gives `slug` and `parent`: set both `names[name][slug]` and `names[name][parent]` |
+| Languages | `c.admin().languages()`, `lost_languages(&["ru"])` (a warning text), `schema::lang_index("ua")?` = 3 |
+| Product templates | `c.admin().template(id)`, `template_of(category_id)` |
+| Panel page as text | `c.admin().page("/adminLegacy/…").await?` |
+| JSON endpoints | `c.admin().get_json(path)`, `post_json(path, &body)`, `post_form(path, &[("load", "x")])` give `Ajax`; `.done("What failed")?` turns a bad status into an error with the words of the panel |
+| `/core-api/admin/…` | `c.admin().core(Req::get_json(path)).await?` gives the payload |
+| `/_widget/…` | `c.admin().widget(path, &fields, repeat)`; `repeat: true` only when a second request does no harm (update, delete, read), never for create |
+| CSRF header | `Req::post_form(path, &f).header("x-csrf-token", c.admin().csrf().await?)` |
+| Before `/priceListImport/*` and `/marketplace-integration/*` | `c.admin().warm_up().await?` |
+| HTML | `html::tags(src)`, `html::inner(src, &tag)`, `html::text(html)`, `html::by_id`, `html::js_string(src, "NAME")`, `html::js_block(src, "const json =")` |
+| Rare facts | `c.store().memo.fact("key", DAY, async { … }).await?` keeps an answer on the disk |
+| Errors | `bad_args`, `not_found`, `rejected`, `unexpected`, `needs_confirm`, each with `.hint("what to do")` |
+| Secrets | `records::is_secret(name)`, `records::masked(value)` |
+
+## Rules
+
+1. **Every parameter of the reference tool stays**: same tool name, same parameter names, same meaning. You may add parameters. You may drop `verbose` only when it has nothing to do.
+2. **A write tells the truth.** A dry run shows «from → to». After a real write the code reads the data again and compares. A lost value is an error or `notSaved`, never a silent success. When the data cannot be read again, say so in the answer.
+3. **Fast.** Independent requests run together: `tokio::join!`, `futures_util::future::join_all`. No sleep without a reason. No request «just in case». Read only what the answer needs.
+4. **Short.** An answer has what the model asked for, not a report about how the panel works. No long notes. A warning is one sentence. Lists have a `limit` and a `total`.
+5. **Texts are English, simple and short.** `about`: up to 300 characters, facts that change the call. Parameters: a few words. Values of the panel (labels) stay in Ukrainian. No dates, no versions, no numbers from measurements.
+6. **Code**: English, small functions, guard clauses first, no `unwrap()` outside tests, no `unsafe`, no new dependencies, no copy of a helper. Comments say why, not what. Lines up to 180 characters.
+7. **Do not copy text or code of the reference.** Read it for facts about the panel: addresses, field names, traps. Write your own.
+8. Pure parts (parsers, plans, checks) have unit tests on small samples in the same file. A test checks what a person gets.
+9. Ids, prices, statuses: check what the panel really gives, on the test store. The reference can be wrong or old.
+
+## Check
+
+```bash
+/path/to/scratchpad/t.sh check     # errors of the compiler
+/path/to/scratchpad/t.sh test      # unit tests
+target/debug/horoshop-mcp call admin_list '{"entity":"brands","limit":3}'
+target/debug/horoshop-mcp raw GET '/adminLegacy/…'          # any page, debug build only
+target/debug/horoshop-mcp raw POST /path k=v k=v            # a form post
+target/debug/horoshop-mcp raw CSRF /_widget/…/ k=v          # a form post with the CSRF token
+target/debug/horoshop-mcp raw JSON /path '{…}'
+```
+
+Each operation runs on the test store: a read, a dry run, a real write, a second read, and then the old value goes back. Records that you create have `zz-mcp-<group>` in the title and are deleted at the end.
