@@ -20,7 +20,9 @@ pub fn pick(v: &Value, wanted: &[String]) -> Value {
         let out = p.at(v, &paths);
         let guesses: Vec<usize> = (0..names.len()).filter(|i| !p.found[*i] && !p.entered[*i] && names[*i].len() > 1).collect();
         if !guesses.is_empty() {
-            guesses.into_iter().for_each(|i| drop(names[i].remove(0)));
+            for i in guesses {
+                names[i].remove(0);
+            }
             continue;
         }
         let lost: Vec<&String> = wanted.iter().zip(&p.found).filter(|(_, found)| !**found).map(|(w, _)| w).collect();

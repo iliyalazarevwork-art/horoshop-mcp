@@ -4,7 +4,7 @@ use super::{Ctx, Op, images, texts};
 use crate::admin::edit::plan;
 use crate::admin::kinds;
 use crate::admin::{Edit, NEW, Val};
-use crate::error::{Result, bad_args, rejected};
+use crate::error::{Kind, Result, bad_args, rejected};
 use crate::op;
 use crate::schema::{Args, DRY, T, opt, req};
 use serde_json::{Value, json};
@@ -53,10 +53,17 @@ fn visible(design: &Value, section: &str, page: &str) -> bool {
     }
 }
 
+/// `banner_line_1 (image), banner_line_2 (image_2x)`: the places of this design and their pictures.
+fn places(design: &Value) -> Option<String> {
+    let form = |b: &Value| b["skin"].as_str().filter(|s| *s != "block").map_or("image".to_string(), |s| format!("image_{s}"));
+    let all: Vec<String> = design["banners"].as_object()?.iter().map(|(name, b)| format!("{name} ({})", form(b))).collect();
+    (!all.is_empty()).then(|| format!("This design has: {}", all.join(", ")))
+}
+
 /// The picture size of the template, and the proof that the pair exists.
 async fn spec(c: &Ctx, template: &str, section: &str) -> Result<Value> {
     let path = format!("/_widget/horoshop_banners_widget/loadSettings/?template={template}&section={section}&page=1");
-    let missing = || bad_args(format!("The place «{section}» has no picture template «{template}»")).hint("Try template image, or another section");
+    let missing = || bad_args(format!("The place «{section}» has no picture template «{template}»"));
     let text = match c.admin().page(&path).await {
         Ok(t) => t,
         Err(e) if e.message.contains("HTTP 400") => return Err(missing()),
@@ -116,7 +123,11 @@ async fn create(c: &Ctx, a: &Args) -> Result<Value> {
     };
     let file = images::load(c, a, "banner", false).await?;
     let (spec, design, langs) = tokio::join!(spec(c, template, section), async { c.admin().design().await.ok() }, c.admin().languages());
-    let (spec, langs) = (spec?, langs?);
+    let spec = spec.map_err(|e| match design.as_ref().and_then(places) {
+        Some(p) if e.kind == Kind::BadArgs => e.hint(p),
+        _ => e,
+    })?;
+    let langs = langs?;
     let shown = design.as_ref().map(|d| visible(d, section, &page));
     if shown == Some(false) && !a.flag("allowInvisibleSection") {
         return Err(bad_args(format!("No page shows the place «{section}», buyers would not see the banner"))
@@ -173,6 +184,13 @@ async fn create(c: &Ctx, a: &Args) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_wrong_place_gets_the_places_of_the_design() {
+        let design = json!({"banners":{"banner_line_1":{"skin":"block"},"banner_line_2":{"skin":"2x"},"promo":{}}});
+        assert_eq!(places(&design).unwrap(), "This design has: banner_line_1 (image), banner_line_2 (image_2x), promo (image)");
+        assert_eq!((places(&json!({})), places(&json!({"banners":{}}))), (None, None));
+    }
 
     #[test]
     fn a_place_is_visible_when_a_layout_has_it() {

@@ -171,7 +171,10 @@ async fn row_of(c: &Ctx, a: &Args) -> Result<String> {
         [one] => Ok(one.id.clone()),
         [] => {
             let near: Vec<&str> = rows.iter().take(8).map(|r| r.key.as_str()).collect();
-            Err(not_found(format!("No {lang} text has the key «{key}»")).hint(format!("Keys with this part: {}", near.join(" | "))))
+            Err(not_found(format!("No {lang} text has the key «{key}»")).hint(match near.is_empty() {
+                true => "horoshop_admin_interface_translation_get finds a text by its value and gives the id".to_string(),
+                false => format!("Keys with this part: {}", near.join(" | ")),
+            }))
         }
         many => Err(bad_args(format!("{} rows have this key, pass `id`: {}", many.len(), many.iter().map(|r| r.id.as_str()).collect::<Vec<_>>().join(", ")))),
     }
