@@ -3,11 +3,12 @@
 use super::{Ctx, Op};
 use crate::admin::edit::{Edit, Target};
 use crate::admin::list::Query;
+use crate::admin::urls::BROWSER_ONLY;
 use crate::error::{Error, Result, bad_args, needs_confirm, not_found, rejected, unexpected};
 use crate::net::Req;
 use crate::op;
 use crate::schema::{Args, DRY, T, opt, req, text_of};
-use futures_util::future::try_join_all;
+use futures_util::future::{join_all, try_join_all};
 use serde_json::{Value, json};
 
 const GROUP: &str = "feeds";
@@ -108,7 +109,14 @@ fn pick_feed(all: &[Feed], wanted: &str) -> Result<Feed> {
 }
 
 async fn feed(c: &Ctx, a: &Args) -> Result<Feed> {
-    pick_feed(&feeds(c).await?, a.need("feed")?)
+    let wanted = a.need("feed")?;
+    // An id opens its feed at once, a name needs the list.
+    if wanted.bytes().all(|b| b.is_ascii_digit())
+        && let Ok(f) = read(c, wanted).await
+    {
+        return Ok(f);
+    }
+    pick_feed(&feeds(c).await?, wanted)
 }
 
 /// What the public address gives now, as a marketplace sees it.
@@ -116,8 +124,9 @@ async fn probe(c: &Ctx, f: &Feed) -> Value {
     if f.alias.is_empty() {
         return json!({ "live": false, "why": "The feed has no alias, so it has no address" });
     }
-    match c.store().http.send(&Req::get(f.path()), None).await {
-        Ok(r) => {
+    match c.admin().as_buyer(Req::get(f.path())).await {
+        Ok(None) => json!({ "live": null, "why": BROWSER_ONLY }),
+        Ok(Some(r)) => {
             let text = r.text();
             let live = r.ok() && r.header("content-type").is_some_and(|t| t.contains("xml"));
             let items = text.matches("<offer ").count() + text.matches("<item>").count();
@@ -134,15 +143,15 @@ async fn probe(c: &Ctx, f: &Feed) -> Value {
 async fn list(c: &Ctx, a: &Args) -> Result<Value> {
     let all = feeds(c).await?;
     let base = c.store().http.base();
-    let mut out = Vec::new();
-    for f in &all {
+    let look = a.bool("probe").unwrap_or(true);
+    let ask = all.iter().map(|f| async move {
         let mut v = f.to_json(base);
-        if f.enabled && a.bool("probe").unwrap_or(true) {
+        if f.enabled && look {
             v["now"] = probe(c, f).await;
         }
-        out.push(v);
-    }
-    Ok(json!({ "feeds": out }))
+        v
+    });
+    Ok(json!({ "feeds": join_all(ask).await }))
 }
 
 fn good_alias(a: &str) -> bool {

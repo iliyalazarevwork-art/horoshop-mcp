@@ -3,6 +3,7 @@
 
 use super::Ctx;
 use crate::admin::Edit;
+use crate::admin::urls::BROWSER_ONLY;
 use crate::error::{Result, bad_args};
 use crate::net::Req;
 use crate::schema::{Args, LANGS, Param, T, fit_object, opt};
@@ -105,15 +106,16 @@ pub fn row_path(row: &Value) -> Option<String> {
     found.map(String::from)
 }
 
-/// Opens the page as a buyer does, without the session of the panel.
+/// Opens the page as a buyer does.
 pub async fn storefront(c: &Ctx, slug: &str) -> Value {
     let slug = slug.trim_matches('/');
     if slug.is_empty() {
         return json!({ "url": null, "note": "The record has no address" });
     }
     let url = format!("{}/{slug}/", c.store().http.base());
-    match c.store().http.send(&Req::get(url.clone()), None).await {
-        Ok(r) => json!({ "url": url, "http": r.status }),
+    match c.admin().as_buyer(Req::get(url.clone())).await {
+        Ok(Some(r)) => json!({ "url": url, "http": r.status }),
+        Ok(None) => json!({ "url": url, "note": BROWSER_ONLY }),
         Err(e) => json!({ "url": url, "note": e.message }),
     }
 }

@@ -20,7 +20,6 @@ use std::time::Duration;
 const GROUP: &str = "products";
 pub const PRODUCTS: u32 = 17;
 const ARTICLE_COLUMN: &str = "Артикул";
-const TEMPLATES: u32 = 1;
 const LOOKUP: &str = "/adminLegacy/js/lookup.php";
 
 /// Up to this many articles are found by a filter each. More of them: one walk over the list.
@@ -848,14 +847,14 @@ async fn merge(c: &Ctx, a: &Args) -> Result<Value> {
 async fn export_characteristics(c: &Ctx, a: &Args) -> Result<Value> {
     let id = a.need("templateId")?;
     // The endpoint makes a file also for a template that does not exist.
-    let templates = c.admin().list(&Query::all(TEMPLATES)).await?;
-    let Some(row) = templates.rows.iter().find(|r| r.id == id) else {
-        let list: Map<String, Value> = templates.rows.iter().map(|r| (r.id.clone(), json!(r.cells.iter().find(|x| !x.is_empty())))).collect();
+    let templates = c.admin().templates().await?;
+    let Some(template) = templates.iter().find(|t| t.id == id) else {
+        let list: Map<String, Value> = templates.iter().map(|t| (t.id.clone(), json!(t.name))).collect();
         return Err(not_found(format!("There is no product template {id}")).hint(format!("Templates: {}", Value::Object(list))));
     };
     let r = c.admin().post_form("/adminLegacy/export/excel-spec.php", &[("hid", id), ("action", "step-2")]).await?.done("No export file")?;
     let link = r.response["link"].as_str().or_else(|| r.body["link"].as_str()).ok_or_else(|| unexpected("The store gave no link"))?;
-    Ok(json!({ "templateId": id, "template": row.cells.iter().find(|x| !x.is_empty()), "link": link }))
+    Ok(json!({ "templateId": id, "template": template.name, "link": link }))
 }
 
 #[cfg(test)]

@@ -45,7 +45,10 @@ impl Admin {
             return Err(Error::new(ErrorKind::NotSaved, format!("The panel accepted the form, but «{}» has no new record", kind.title)).hint("A required field is empty or a value is not unique"));
         };
         let saved = self.form(&Target { id: id.clone(), ..t }).await?;
-        let mut out = report(&plan, edit, &saved)?;
+        let mut out = report(&plan, edit, &saved).map_err(|mut e| {
+            e.message = format!("The record {id} is created, but not as asked. {}", e.message);
+            e.hint(format!("Correct the record {id} with horoshop_admin_record_save, do not create it again"))
+        })?;
         out["id"] = json!(id);
         Ok(out)
     }

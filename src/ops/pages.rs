@@ -75,7 +75,7 @@ pub const OPS: &[Op] = &[
         ], category_create),
     op!(Write "horoshop_admin_category_update", "Change a category",
         "Changes only the given fields of a category: texts, address (the store adds the redirect), flags, cover.",
-        "змінити категорію изменить категорию обкладинка обложка",
+        "змінити категорію изменить категорию обкладинка обложка знижка скидка",
         [
             req("id", T::Id, "Category id"), opt("parent", T::Id, ""), opt("title", T::Str, ""), opt("slug", T::Str, ""),
             opt("seoTitle", T::Str, ""), opt("seoKeywords", T::Str, ""), opt("seoDescription", T::Str, ""), opt("h1", T::Str, ""),

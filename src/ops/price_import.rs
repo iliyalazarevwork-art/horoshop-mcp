@@ -1,5 +1,6 @@
 //! The two importers of the panel: a supplier's price list, and photos by article.
 
+use super::images::sniff;
 use super::products::{export, find_products};
 use super::{Ctx, Op};
 use crate::error::{Result, bad_args, needs_confirm, rejected, unexpected};
@@ -18,6 +19,8 @@ const ROOT: &str = "/priceListImport";
 const ARTICLE: &str = "article";
 const SKIP: &str = "-1";
 const STEPS: i64 = 60;
+/// A file with more rows needs a clear yes.
+const FEW_ROWS: usize = 50;
 const STEP_WAIT: Duration = Duration::from_millis(1500);
 /// Rows of the log that are read one by one. The full log is the Excel link.
 const LOG_ROWS: usize = 100;
@@ -46,6 +49,7 @@ pub const OPS: &[Op] = &[
             opt("columns", T::List(&T::Any), "One target for each column of the file: a field name or value from parse, null to skip. Default: by the headers"),
             opt("settings", T::Map, "new, exist, missed, images: values from parse. «doNothing» means: create, update, leave"),
             opt("supplierId", T::Id, "Default: the first one"), opt("includeFirstRow", T::Bool, "The first row is data, not headers"),
+            opt("confirm", T::Bool, "Needed for a file with more than 50 rows"),
             opt("confirmCatalogWide", T::Bool, "Needed when `missed` changes products that are not in the file"),
             opt("maxSteps", T::Int, "Default 60"), DRY,
         ], run),
@@ -249,17 +253,22 @@ async fn run(c: &Ctx, a: &Args) -> Result<Value> {
         "rowsSeen": articles.len(), "existing": known.len(), "new": new.iter().take(20).collect::<Vec<_>>(), "newCount": new.len(),
     });
     let wide = config.get("missed").is_some_and(|v| text_of(v) != "doNothing");
-    let blocked = wide && !a.flag("confirmCatalogWide");
-    let why = "`missed` changes every product that is not in the file: pass confirmCatalogWide:true";
+    let mut blocked = Vec::new();
+    if wide && !a.flag("confirmCatalogWide") {
+        blocked.push("`missed` changes every product that is not in the file: pass confirmCatalogWide:true".to_string());
+    }
+    if data_rows > FEW_ROWS && !a.flag("confirm") {
+        blocked.push(format!("The file changes up to {data_rows} products, and there is no way back: pass confirm:true"));
+    }
     if a.dry() {
         out["dryRun"] = json!(true);
-        if blocked {
-            out["blocked"] = json!([why]);
+        if !blocked.is_empty() {
+            out["blocked"] = json!(blocked);
         }
         return Ok(out);
     }
-    if blocked {
-        return Err(needs_confirm(why));
+    if !blocked.is_empty() {
+        return Err(needs_confirm(blocked.join(". ")));
     }
 
     let token = query_encode(&p.token);
@@ -318,14 +327,9 @@ async fn run(c: &Ctx, a: &Args) -> Result<Value> {
 
 // ---- photos -------------------------------------------------------------
 
-/// The type of a picture by its first bytes, not by its name.
+/// The type of a picture by its first bytes, not by its name. The import takes only these three.
 fn picture_type(bytes: &[u8]) -> Option<&'static str> {
-    match bytes {
-        [0xFF, 0xD8, 0xFF, ..] => Some("image/jpeg"),
-        [0x89, b'P', b'N', b'G', ..] => Some("image/png"),
-        [b'G', b'I', b'F', b'8', ..] => Some("image/gif"),
-        _ => None,
-    }
+    sniff(bytes).map(|(mime, _)| mime).filter(|m| ["image/jpeg", "image/png", "image/gif"].contains(m))
 }
 
 fn is_picture_name(path: &Path) -> bool {

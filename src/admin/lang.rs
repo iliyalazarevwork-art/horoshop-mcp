@@ -57,7 +57,7 @@ impl Admin {
         let mut off: Vec<&str> = codes.iter().copied().filter(|c| known.iter().any(|l| l.code == *c && !l.editable)).collect();
         off.sort_unstable();
         off.dedup();
-        Ok((!off.is_empty()).then(|| format!("The languages {} are off in this store: it accepts these texts and drops them. Turn a language on with horoshop_admin_language_set", off.join(", "))))
+        Ok((!off.is_empty()).then(|| format!("The languages {} are off in this store: it says «saved» and can drop these texts. Turn a language on with horoshop_admin_language_set", off.join(", "))))
     }
 }
 

@@ -42,7 +42,7 @@ pub const OPS: &[Op] = &[
         ], record_get),
     op!(Write "horoshop_admin_record_save", "Change or create a record",
         "Sets any fields of any record. Shows «from → to» first. After the save it reads the record again and says what the store did not keep.",
-        "змінити запис изменить запись створити создать зберегти сохранить seo текст",
+        "змінити запис изменить запись створити создать новий новый зберегти сохранить seo текст бренд купон",
         [
             req("entity", T::Id, ENTITY), req("id", T::Id, "Record id, or addnew to create"),
             opt("set", T::Map, "Exact field name → new value, e.g. {\"names[i18n][3][seo_title]\":\"…\"}. 3 ua, 1 ru, 4 en, 5 pl, 6 ro"),
@@ -207,6 +207,10 @@ async fn languages_of_rows(c: &Ctx, kind: &Kind, parent: Option<&str>, rows: &mu
 /// The values of payment keys, passwords and tokens never go to the model.
 pub fn is_secret(name: &str) -> bool {
     let n = name.to_lowercase();
+    // The phrase of the interface translation has the field name «key».
+    if n == "names[key]" {
+        return false;
+    }
     ["password", "secret", "token", "signature", "apikey", "api_key", "private", "[key]", "_key", "key]"].iter().any(|w| n.contains(w)) && !n.contains("keyword")
 }
 

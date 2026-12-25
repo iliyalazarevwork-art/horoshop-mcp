@@ -52,6 +52,9 @@ impl Visit {
     }
 }
 
+/// For an answer, when the storefront did not show its page.
+pub const BROWSER_ONLY: &str = "The store asks for a browser check, so the page was not seen. Open it in a browser";
+
 /// The short page that a store gives to a program that it does not know.
 pub fn browser_check(r: &Resp) -> bool {
     r.body.len() < 2000 && r.text().contains("defaultHash")
@@ -158,6 +161,17 @@ impl Admin {
         }
         let q = Query { handler: TABLE, url: Some(LIST.into()), limit: Some(160), ..Query::default() }.text("input:0", text);
         Ok(self.list(&q).await?.rows.iter().filter_map(address).collect())
+    }
+
+    /// What a buyer gets. The panel user can see more than a buyer, so the first request goes
+    /// without the session. A store that asks strangers for a browser check answers the panel user.
+    pub async fn as_buyer(&self, req: Req) -> Result<Option<Resp>> {
+        let r = self.http.send(&req, None).await?;
+        if !browser_check(&r) {
+            return Ok(Some(r));
+        }
+        let r = self.send(req).await?;
+        Ok((!browser_check(&r)).then_some(r))
     }
 
     /// What a visitor gets at this address, without the next step of a redirect.

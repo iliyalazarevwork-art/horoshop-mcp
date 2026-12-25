@@ -90,7 +90,10 @@ impl T {
             T::IntEnum(v) => v.iter().map(i64::to_string).collect::<Vec<_>>().join("|"),
             T::List(t) => format!("[{}]", t.sign()),
             T::Many(t) => format!("{}|[{}]", t.sign(), t.sign()),
-            T::Obj(p) => format!("{{{}}}", p.iter().map(sign_param).collect::<Vec<_>>().join(", ")),
+            T::Obj(p) => match one_kind(p) {
+                Some(ty) => format!("{{{}: {ty}}}", p.iter().map(|x| x.name).collect::<Vec<_>>().join("|")),
+                None => format!("{{{}}}", p.iter().map(sign_param).collect::<Vec<_>>().join(", ")),
+            },
         }
     }
 
@@ -178,6 +181,12 @@ fn as_int(v: &Value) -> Option<i64> {
 fn brief(v: &Value) -> String {
     let s = v.to_string();
     if s.chars().count() > 60 { format!("{}…", s.chars().take(60).collect::<String>()) } else { s }
+}
+
+/// The type that all fields share, like the texts by language. Then the signature says it one time.
+fn one_kind(p: &[Param]) -> Option<String> {
+    let first = p.first().filter(|_| p.len() > 2)?.ty.sign();
+    p.iter().all(|x| !x.req && x.ty.sign() == first).then_some(first)
 }
 
 fn sign_param(p: &Param) -> String {

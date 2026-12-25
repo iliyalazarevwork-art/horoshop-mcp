@@ -36,7 +36,7 @@ pub const OPS: &[Op] = &[
         ], list),
     op!(Write "horoshop_admin_redirect_create", "Create a redirect",
         "An old address leads to a page of this store with a 301. The whole address counts: /old and /old/ are two redirects, a query too. Capital letters do not matter. Refuses an address that a live page or another redirect has.",
-        "редірект редирект 301 створити создать перенаправлення старе посилання",
+        "редірект редирект 301 створити создать перенаправлення старе посилання стара адреса старого адреса",
         [req("uri", T::Str, "The old address"), TO, HANDLER, RECORD, FORCE, DRY], create),
     op!(Write "horoshop_admin_redirect_update", "Change a redirect",
         "Changes the old address or the target of a redirect. A new target gives a new id.",
