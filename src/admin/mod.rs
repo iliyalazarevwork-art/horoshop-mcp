@@ -1,5 +1,6 @@
 //! The admin panel: the session, the editor forms and the lists.
 
+pub mod books;
 pub mod create;
 pub mod edit;
 pub mod form;

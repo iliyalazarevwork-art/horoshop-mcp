@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 /// Words that are in almost every question and say nothing.
 const NOISE: &[&str] = &[
-    "horoshop", "admin", "the", "and", "for", "with", "from", "how", "all", "get", "для", "как", "все", "що", "как", "або", "или", "мне", "мені", "нужно", "треба", "хорошоп", "магазин", "магазину",
+    "horoshop", "admin", "int", "the", "and", "for", "with", "from", "how", "all", "get", "для", "как", "все", "що", "как", "або", "или", "мне", "мені", "нужно", "треба", "хорошоп", "магазин", "магазину",
 ];
 
 fn words(s: &str) -> Vec<String> {
