@@ -81,6 +81,7 @@ async fn raw(a: &[String]) -> error::Result<()> {
     }
     let req = match method {
         "GET" => Req::get(path),
+        "PROBE" => Req::get(path).follow(false),
         "JSON" => Req::post_json(path, &body(2)),
         "PUT" => Req::json(reqwest::Method::PUT, path, &body(2)),
         _ => {
