@@ -15,6 +15,7 @@ use serde_json::{Value, json};
 use std::sync::Arc;
 
 pub mod banners;
+pub mod blocks;
 pub mod blog;
 pub mod catalog;
 pub mod checkout_option;
@@ -24,11 +25,14 @@ pub mod design;
 pub mod dictionaries;
 pub mod feeds;
 pub mod filters;
+pub mod gallery;
 pub mod images;
 pub mod languages;
 pub mod meta;
+pub mod options;
 pub mod order_admin;
 pub mod orders;
+pub mod overlay;
 pub mod pages;
 pub mod price_import;
 pub mod products;
@@ -166,13 +170,16 @@ macro_rules! op {
         }
     };
     ($access:ident $name:literal, $title:literal, $about:expr, $words:literal, [$($param:expr),* $(,)?], $run:path) => {
+        $crate::op!($access $name, $title, $about, $words, {[$($param),*]}, $run)
+    };
+    ($access:ident $name:literal, $title:literal, $about:expr, $words:literal, $params:expr, $run:path) => {
         $crate::ops::Op {
             name: $name,
             group: GROUP,
             title: $title,
             about: $about,
             access: $crate::ops::Access::$access,
-            params: &[$($param),*],
+            params: &$params,
             words: $words,
             run: |c, a| Box::pin($run(c, a)),
             reach: $crate::ops::Reach::Group,
@@ -201,6 +208,9 @@ const MODULES: &[&[Op]] = &[
     seo::OPS,
     redirects::OPS,
     design::OPS,
+    options::OPS,
+    blocks::OPS,
+    gallery::OPS,
     records::OPS,
     products::OPS,
     price_import::OPS,

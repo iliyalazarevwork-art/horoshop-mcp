@@ -1,8 +1,8 @@
 //! The look of a store: theme settings, their history, the store's own CSS.
 
 use super::records::{is_secret, masked};
-use super::{Ctx, Op};
-use crate::admin::theme::{Change, Styles, at, check_css, diff, old_values};
+use super::{Ctx, Op, gallery, options};
+use crate::admin::theme::{Change, Old, Styles, at, check_css, diff, kept, old_values, to_write, without};
 use crate::config::write_private;
 use crate::error::{Error, Kind, Result, bad_args, needs_confirm, not_found, rejected};
 use crate::html;
@@ -26,16 +26,17 @@ pub const OPS: &[Op] = &[
         "дизайн тема кольори цвета шрифт кнопки шапка підвал подвал блоки головна главная",
         [opt("section", T::Str, "common, header, footer, homepage, catalog, product, mobile… or deeper: common.style.button")], get),
     op!(Write "horoshop_admin_design_set", "Change the design settings",
-        "Merges a patch into one section: groups are merged, values and lists are replaced. Read the section first. The store builds its styles itself. A change can be taken back with horoshop_admin_design_rollback.",
+        "Writes settings of the design. values: full paths from horoshop_admin_design_options. Or a patch for one section: groups are merged, values and lists are replaced. The store builds its styles itself. A change can be taken back with horoshop_admin_design_rollback.",
         "дизайн змінити колір изменить цвет кнопки фон блок головна шапка",
         [
-            req("section", T::Str, "Section or a deeper path: common.style"), req("patch", T::Map, "Only what changes: {\"button\":{\"color\":\"#fff\"}}"),
+            opt("values", T::Map, "{\"common.style.button.special.background\":\"#0a7\"}"),
+            opt("section", T::Str, "Or a section: common.style"), opt("patch", T::Map, "Only what changes in it: {\"button\":{\"color\":\"#fff\"}}"),
             opt("recompile", T::Bool, "true: build the styles one more time after the save"), DRY,
         ], set),
     op!(Read "horoshop_admin_design_history", "Changes of the design", "The last changes of the design settings with their ids and dates. canTakeBack: horoshop_admin_design_rollback can return the values from before this change.",
         "історія дизайну история дизайна зміни изменения відкат", [opt("limit", T::Int, "Default 20")], history),
     op!(Write "horoshop_admin_design_rollback", "Take a design change back",
-        "Returns the values that the design had before one change of horoshop_admin_design_set. Give its changeId. The banners stay as they are. To do the change again, take the new changeId back.",
+        "Takes one change of this server back, by its changeId: the settings and the banners that it touched. Later changes in other places stay. To do the change again, take the new changeId back.",
         "відкат дизайну откат дизайна повернути вернуть як було", [req("id", T::Int, "Id of the change"), DRY], rollback),
     op!(Read "horoshop_admin_css_get", "Read the store's own CSS",
         "The CSS that the owner added, for computers and for phones. available:false means that this store or this login has no CSS editor: the CSS is not known, not empty.",
@@ -96,20 +97,30 @@ fn shown(v: &Value) -> Value {
 }
 
 async fn set(c: &Ctx, a: &Args) -> Result<Value> {
-    let section = a.need("section")?.trim_matches('.');
-    check_section(section)?;
-    let patch = Value::Object(a.map("patch").filter(|m| !m.is_empty()).ok_or_else(|| bad_args("patch is empty"))?.clone());
-    if patch.to_string().contains(MASK) {
-        return Err(bad_args("The patch has a hidden value (••••). Leave this field out"));
+    let mut wanted: Vec<(&str, Value)> =
+        a.map("values").into_iter().flatten().map(|(p, v)| (p.trim_matches('.'), v.clone())).filter(|(p, _)| !p.is_empty()).collect();
+    if let Some(section) = a.str("section") {
+        let patch = a.map("patch").filter(|m| !m.is_empty()).ok_or_else(|| bad_args("patch is empty"))?;
+        wanted.push((section.trim_matches('.'), Value::Object(patch.clone())));
+    }
+    if wanted.is_empty() {
+        return Err(bad_args("Give values, or section with patch").hint("horoshop_admin_design_options finds the paths and the allowed values"));
+    }
+    for (path, value) in &wanted {
+        check_section(path)?;
+        if value.to_string().contains(MASK) {
+            return Err(bad_args("The patch has a hidden value (••••). Leave this field out"));
+        }
     }
     let before = c.admin().design().await?;
-    let group = at(&before, section)?;
-    if !group.is_object() {
-        return Err(bad_args(format!("«{section}» is a value, not a group")).hint("Give the group above it as section and the name of the value in patch"));
-    }
-    let mut changes = Vec::new();
-    diff(group, &patch, section, false, &mut changes);
+    let changes = changes_of(&before, &wanted)?;
     let mut out = json!({ "changes": rows(&changes) });
+    let odd: Vec<Value> =
+        changes.iter().filter_map(|(p, _, v)| options::doubt(p, v).map(|offered| json!({ "path": p, "value": v, "offered": offered }))).collect();
+    if !odd.is_empty() {
+        out["notOffered"] = json!(odd);
+        out["advice"] = json!("The panel does not offer these values. A wrong one can break the look");
+    }
     let new: Vec<&str> = changes.iter().filter(|(_, was, _)| was.is_null()).map(|(p, ..)| p.as_str()).collect();
     if !new.is_empty() {
         out["newSettings"] = json!(new);
@@ -122,38 +133,95 @@ async fn set(c: &Ctx, a: &Args) -> Result<Value> {
     if changes.is_empty() {
         return Ok(out);
     }
-    let list = changes.iter().map(|(p, _, v)| (p.clone(), v.clone())).collect();
-    save(c, &before, list, &changes, &mut out).await?;
+    let list = changes.iter().map(|(p, _, v)| (p.clone(), v.clone())).collect::<Vec<_>>();
+    save(c, &before, &list, &changes, &mut out).await?;
     if a.flag("recompile") {
         c.admin().build_styles("ajax").await?;
     }
     Ok(out)
 }
 
+/// The settings that get another value. A path whose group is not in the design is a mistake.
+fn changes_of(before: &Value, wanted: &[(&str, Value)]) -> Result<Vec<Change>> {
+    let mut changes = Vec::new();
+    for (path, value) in wanted {
+        let now = match (at(before, path), path.rsplit_once('.')) {
+            (Ok(v), _) => v,
+            (Err(_), Some((group, _))) if at(before, group)?.is_object() => &Value::Null,
+            (Err(e), _) => return Err(e),
+        };
+        if value.is_object() && !now.is_object() && !now.is_null() {
+            return Err(bad_args(format!("«{path}» is a value, not a group")).hint("Give the group above it as section and the name of the value in patch"));
+        }
+        diff(now, value, path, false, &mut changes);
+    }
+    // The panel does not touch such a value either: the setting of the store would stop to work.
+    if let Some((path, was, _)) = changes.iter().find(|(_, was, new)| was["source"].is_string() && !new.is_object()) {
+        let field = was["field_name"].as_str().or(was["path"].as_str()).unwrap_or("");
+        return Err(bad_args(format!("«{path}» takes its value from another setting: «{field}»")).hint(format!("Change «{field}», not this one")));
+    }
+    Ok(changes)
+}
+
+/// The id of the last change of the design.
+pub(super) async fn newest(c: &Ctx) -> Result<i64> {
+    Ok(c.admin().design_history(1).await?.0.first().and_then(|i| i["id"].as_i64()).unwrap_or(0))
+}
+
 /// Writes the values, checks them and keeps the old ones on this computer, so that the change can be taken back.
-async fn save(c: &Ctx, before: &Value, list: Vec<(String, Value)>, changes: &[Change], out: &mut Value) -> Result<()> {
-    let newest = |items: &[Value]| items.first().and_then(|i| i["id"].as_i64()).unwrap_or(0);
-    let last = newest(&c.admin().design_history(1).await?.0);
-    c.admin().design_put(&list).await?;
+pub(super) async fn save(c: &Ctx, before: &Value, list: &[(String, Value)], changes: &[Change], out: &mut Value) -> Result<()> {
+    let last = newest(c).await?;
+    c.admin().design_put(list).await?;
     let (after, (items, _)) = tokio::try_join!(c.admin().design(), c.admin().design_history(5))?;
-    let lost: Vec<&str> = list.iter().filter(|(p, v)| at(&after, p).ok() != Some(v)).map(|(p, _)| p.as_str()).collect();
+    let lost: Vec<&str> = list.iter().filter(|(p, v)| !kept(&after, p, v)).map(|(p, _)| p.as_str()).collect();
     if !lost.is_empty() {
         return Err(Error::new(Kind::NotSaved, format!("The store did not keep: {}", lost.join(", "))).details(out.clone()));
     }
     out["saved"] = json!(true);
-    // Another person can save the design at the same time: the first new change is ours.
-    let Some(id) = items.iter().filter_map(|i| i["id"].as_i64()).filter(|id| *id > last).min() else { return Ok(()) };
-    let paths: Vec<&str> = changes.iter().map(|(p, ..)| p.as_str()).collect();
-    match write_private(&copy_file(c, id), Value::Object(old_values(before, &paths)).to_string().as_bytes()) {
-        Ok(()) => out["changeId"] = json!(id),
-        Err(e) => out["notKept"] = json!(format!("The old values are not on this computer, so the change cannot be taken back: {e}")),
-    }
+    note_change(c, last, &items, before, changes, out);
     Ok(())
+}
+
+/// Finds the id of the change that was just made and keeps the old values under it.
+pub(super) fn note_change(c: &Ctx, last: i64, history: &[Value], before: &Value, changes: &[Change], out: &mut Value) -> Option<i64> {
+    // Another person can save the design at the same time: the first new change is ours.
+    let id = history.iter().filter_map(|i| i["id"].as_i64()).filter(|id| *id > last).min()?;
+    match write_private(&copy_file(c, id), copy_text(&old_values(before, changes)).as_bytes()) {
+        Ok(()) => {
+            out["changeId"] = json!(id);
+            Some(id)
+        }
+        Err(e) => {
+            out["notKept"] = json!(format!("The old values are not on this computer, so the change cannot be taken back: {e}"));
+            None
+        }
+    }
 }
 
 /// The values from before one change of the design.
 fn copy_file(c: &Ctx, id: i64) -> PathBuf {
     c.store().dir.join("design").join(format!("{id}.json"))
+}
+
+/// `[["header.color", "#000"], ["banners.banner_line_4"]]`: the design did not have the second one.
+/// The third value is what the change made of a list.
+fn copy_text(old: &[Old]) -> String {
+    let one = |o: &Old| match (&o.was, &o.list) {
+        (None, _) => json!([o.path]),
+        (Some(was), None) => json!([o.path, was]),
+        (Some(was), Some(list)) => json!([o.path, was, list]),
+    };
+    Value::Array(old.iter().map(one).collect()).to_string()
+}
+
+fn copy_of(text: &[u8]) -> Option<Vec<Old>> {
+    let one = |x: &Value| Some(Old { path: x[0].as_str()?.into(), was: x.get(1).cloned(), list: x[2].as_array().cloned() });
+    match serde_json::from_slice(text).ok()? {
+        Value::Array(l) => Some(l.iter().filter_map(one).collect()),
+        // The version 0.2 kept `{"header.color": "#000"}`.
+        Value::Object(m) => Some(m.into_iter().map(|(path, was)| Old { path, was: Some(was), list: None }).collect()),
+        _ => None,
+    }
 }
 
 fn rows(changes: &[Change]) -> Vec<Value> {
@@ -179,28 +247,37 @@ async fn history(c: &Ctx, a: &Args) -> Result<Value> {
 
 async fn rollback(c: &Ctx, a: &Args) -> Result<Value> {
     let id = a.int("id").unwrap_or(0);
-    let copy = std::fs::read(copy_file(c, id)).ok().and_then(|b| serde_json::from_slice::<Map<String, Value>>(&b).ok());
-    let old = copy.ok_or_else(|| {
+    let old = std::fs::read(copy_file(c, id)).ok().and_then(|text| copy_of(&text)).ok_or_else(|| {
         not_found(format!("This computer has no values from before the change {id}")).hint(
-            "Only a change of horoshop_admin_design_set can be taken back here: use its changeId. Or write the old values with horoshop_admin_design_set. \
+            "Only a change of this server can be taken back here: use its changeId. Or write the old values with horoshop_admin_design_set. \
              The design editor of the panel can take back every change, but it switches the banners of the store off and puts empty ones in their place",
         )
     })?;
     let before = c.admin().design().await?;
+    let (then, lost) = without(&before, &old);
     let mut changes = Vec::new();
-    for (path, value) in &old {
-        diff(at(&before, path).unwrap_or(&Value::Null), value, path, true, &mut changes);
+    for Old { path, .. } in &old {
+        let of = |design| at(design, path).unwrap_or(&Value::Null);
+        diff(of(&before), of(&then), path, true, &mut changes);
     }
     let mut out = json!({ "takesBack": id, "changes": rows(&changes) });
+    if !lost.is_empty() {
+        out["laterChangesGoToo"] = json!(lost);
+    }
     if a.dry() {
         out["dryRun"] = json!(true);
+        gallery::banners_back(c, id, true, &mut out).await?;
         return Ok(out);
     }
-    if changes.is_empty() {
+    if !changes.is_empty() {
+        save(c, &before, &to_write(&then, &changes), &changes, &mut out).await?;
+    }
+    // The design goes first: a banner gets the form of its place.
+    if gallery::banners_back(c, id, false, &mut out).await? {
+        out["saved"] = json!(true);
+    } else if changes.is_empty() {
         out["note"] = json!("The design already has these values");
-        return Ok(out);
     }
-    save(c, &before, old.into_iter().collect(), &changes, &mut out).await?;
     Ok(out)
 }
 
@@ -267,11 +344,38 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_copy_says_what_was_not_there() {
+        let one = |path: &str, was: Option<Value>, list: Option<Vec<Value>>| Old { path: path.into(), was, list };
+        let old = [
+            one("header.color", Some(json!("#000")), None),
+            one("x.empty", Some(Value::Null), None),
+            one("x.blocks", Some(json!([1])), Some(vec![])),
+            one("banners.banner_line_4", None, None),
+        ];
+        assert_eq!(copy_of(copy_text(&old).as_bytes()).unwrap(), old);
+        assert_eq!(copy_of(b"{\"header.color\":\"#000\"}").unwrap(), [one("header.color", Some(json!("#000")), None)], "a copy of the version 0.2");
+        assert_eq!(copy_of(b"\"text\""), None);
+    }
+
+    #[test]
     fn keys_do_not_leave_the_design() {
         let v =
             safe("x", &json!({ "a": { "api_key": "secret-value" }, "novaposhta": [{ "token": "" }], "color": "#fff", "key_db": { "field_name": "np_key" } }));
         assert!(!v.to_string().contains("secret-value"));
         assert_eq!((&v["color"], &v["novaposhta"][0]["token"]), (&json!("#fff"), &json!("")));
         assert!(check_section("payment.liqPay").is_err() && check_section("common").is_ok());
+    }
+
+    #[test]
+    fn one_call_changes_settings_of_several_sections() {
+        let d = json!({ "common": { "style": { "background": "#fff", "text": { "main": "#000" } } }, "header": { "fixed": false },
+            "product": { "gift": { "enabled": { "source": "db", "field_name": "gifts_enabled" } } } });
+        let of = |list: &[(&str, Value)]| changes_of(&d, list).map(|c| c.into_iter().map(|(p, ..)| p).collect::<Vec<_>>());
+        assert_eq!(of(&[("common.style.background", json!("#eee")), ("header.fixed", json!(true))]).unwrap(), ["common.style.background", "header.fixed"]);
+        assert_eq!(of(&[("common.style", json!({ "text": { "main": "#111" }, "background": "#fff" }))]).unwrap(), ["common.style.text.main"]);
+        assert_eq!(of(&[("header.height", json!("s"))]).unwrap(), ["header.height"], "a new setting of a known group");
+        assert!(of(&[("comon.style.background", json!("#eee"))]).is_err(), "a mistake in the path");
+        assert!(of(&[("common.style.background", json!({ "a": 1 }))]).is_err());
+        assert!(of(&[("product.gift.enabled", json!(true))]).unwrap_err().message.contains("gifts_enabled"));
     }
 }

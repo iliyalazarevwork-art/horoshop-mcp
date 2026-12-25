@@ -1,9 +1,11 @@
 //! The admin panel: the session, the editor forms and the lists.
 
+pub mod banners;
 pub mod books;
 pub mod create;
 pub mod edit;
 pub mod form;
+pub mod gallery;
 pub mod grid;
 pub mod kinds;
 pub mod lang;

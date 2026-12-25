@@ -42,6 +42,18 @@ pub const fn opt(name: &'static str, ty: T, about: &'static str) -> Param {
     Param { name, ty, req: false, about }
 }
 
+/// Two lists of parameters as one: what several operations share stands in the code one time.
+pub const fn join<const A: usize, const B: usize, const N: usize>(a: [Param; A], b: [Param; B]) -> [Param; N] {
+    assert!(A + B == N);
+    let mut out = [DRY; N];
+    let mut i = 0;
+    while i < N {
+        out[i] = if i < A { a[i] } else { b[i - A] };
+        i += 1;
+    }
+    out
+}
+
 /// Every write operation has this one.
 pub const DRY: Param = opt("dryRun", T::Bool, "Default true: only show the plan. false writes to the store");
 

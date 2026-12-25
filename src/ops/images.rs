@@ -106,6 +106,36 @@ pub fn sniff(b: &[u8]) -> Option<(&'static str, &'static str)> {
     SIGNS.iter().find(|(sign, ..)| b.starts_with(sign)).map(|(_, mime, ext)| (*mime, *ext))
 }
 
+/// Width and height, from the first bytes of a picture.
+pub fn size(b: &[u8]) -> Option<(u32, u32)> {
+    let sum = |bytes: &mut dyn Iterator<Item = &u8>| bytes.fold(0u32, |n, x| (n << 8) | u32::from(*x));
+    let big = |at: usize, n: usize| Some(sum(&mut b.get(at..at + n)?.iter()));
+    let little = |at: usize, n: usize| Some(sum(&mut b.get(at..at + n)?.iter().rev()));
+    match sniff(b)?.1 {
+        "png" => Some((big(16, 4)?, big(20, 4)?)),
+        "gif" => Some((little(6, 2)?, little(8, 2)?)),
+        "webp" => match b.get(12..16)? {
+            b"VP8X" => Some((little(24, 3)? + 1, little(27, 3)? + 1)),
+            b"VP8L" => little(21, 4).map(|n| ((n & 0x3fff) + 1, ((n >> 14) & 0x3fff) + 1)),
+            _ => Some((little(26, 2)? & 0x3fff, little(28, 2)? & 0x3fff)),
+        },
+        "jpg" => {
+            let mut at = 2;
+            // A JPEG is a row of blocks, and one of them has the size.
+            loop {
+                match big(at, 2)? {
+                    0xffff => at += 1,
+                    0xffc4 | 0xffc8 | 0xffcc => at += 2 + big(at + 2, 2)? as usize,
+                    0xffc0..=0xffcf => return Some((big(at + 7, 2)?, big(at + 5, 2)?)),
+                    0xff01..=0xfffe => at += 2 + big(at + 2, 2)? as usize,
+                    _ => return None,
+                }
+            }
+        }
+        _ => None,
+    }
+}
+
 fn decode(text: &str) -> Result<Vec<u8>> {
     let body = match text.strip_prefix("data:") {
         Some(rest) => rest.split_once(";base64,").ok_or_else(|| bad_args("A data: URI must be base64"))?.1,
@@ -187,7 +217,11 @@ pub async fn load(c: &Ctx, a: &Args, stem: &str, any: bool) -> Result<File> {
 }
 
 pub fn about_file(f: &File) -> Value {
-    json!({ "filename": f.filename, "contentType": f.content_type, "bytes": f.bytes.len() })
+    let mut v = json!({ "filename": f.filename, "contentType": f.content_type, "bytes": f.bytes.len() });
+    if let Some((width, height)) = size(&f.bytes) {
+        v["size"] = json!(format!("{width}x{height}"));
+    }
+    v
 }
 
 /// The stored value of a file field: empty when there is no picture.
@@ -383,6 +417,24 @@ mod tests {
         assert_eq!(sniff(b"RIFF\0\0\0\0WEBPVP8 ").unwrap().1, "webp");
         assert_eq!(sniff(b"<?xml version=\"1.0\"?><svg></svg>").unwrap().1, "svg");
         assert!(sniff(b"<!DOCTYPE html><svg>").is_none() && sniff(b"{\"a\":1}").is_none());
+    }
+
+    #[test]
+    fn the_size_of_a_picture_is_in_its_first_bytes() {
+        // The beginnings of real files, 48x20: PNG, GIF and the three kinds of WEBP.
+        let files = [
+            "iVBORw0KGgoAAAANSUhEUgAAADAAAAAUCAIAAABEXSnwAAAACXBIWXMAAAAB",
+            "R0lGODlhMAAUAPcfMQAAACQAAEgAAGwA",
+            "UklGRkoAAABXRUJQVlA4ID4AAABQAwCdASowABQAPtFmrFCo",
+            "UklGRhwAAABXRUJQVlA4TA8AAAAvL8AEAAcQ9Y/+ByKi/wEA",
+            "UklGRnAAAABXRUJQVlA4WAoAAAAQAAAALwAAEwAAQUxQSAoA",
+        ];
+        for f in files {
+            assert_eq!(size(&STANDARD.decode(f).unwrap()), Some((48, 20)), "{f}");
+        }
+        let jpeg = b"\xff\xd8\xff\xe0\0\x04ab\xff\xdb\0\x03a\xff\xff\xc2\0\x11\x08\x00\x14\x00\x30\x03";
+        assert_eq!(size(jpeg), Some((48, 20)), "the block with the size is not the first one");
+        assert!(size(&jpeg[..20]).is_none() && size(b"\xff\xd8\xff\0").is_none() && size(b"<svg>").is_none());
     }
 
     #[test]

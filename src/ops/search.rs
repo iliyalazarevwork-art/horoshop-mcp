@@ -21,7 +21,7 @@ const LOOK: &[&str] = &[
 ];
 
 /// Ukrainian and Russian write the same word with other letters: «редірект», «редирект».
-fn fold(s: &str) -> String {
+pub fn fold(s: &str) -> String {
     s.to_lowercase()
         .chars()
         .filter_map(|c| match c {
@@ -34,7 +34,7 @@ fn fold(s: &str) -> String {
         .collect()
 }
 
-fn words(s: &str) -> Vec<String> {
+pub fn words(s: &str) -> Vec<String> {
     static FOLDED: LazyLock<Vec<String>> = LazyLock::new(|| NOISE.iter().map(|n| fold(n)).collect());
     fold(s).split(|c: char| !c.is_alphanumeric()).filter(|w| w.chars().count() > 2 && !FOLDED.iter().any(|n| n == w)).map(String::from).collect()
 }
@@ -69,6 +69,25 @@ impl Asked {
             // «тег» is also «теги» and «тегів», «seo» is only «seo».
             Some(s) => word.strip_prefix(s.as_str()).is_some_and(|rest| rest.is_empty() || (!s.is_ascii() && rest.chars().count() <= 2)),
         }
+    }
+}
+
+/// The words of a question, ready to look for in texts.
+pub struct Question(Vec<Asked>);
+
+impl Question {
+    pub fn of(text: &str) -> Question {
+        Question(words(text).iter().map(|w| Asked::of(w)).collect())
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// For every word: how good the best place is that has it. 0: no text has this word.
+    pub fn places(&self, texts: &[Vec<String>], places: &[f64]) -> Vec<f64> {
+        let best = |w: &Asked| texts.iter().zip(places).filter(|(t, _)| t.iter().any(|x| w.is(x))).map(|(_, p)| *p).fold(0.0, f64::max);
+        self.0.iter().map(best).collect()
     }
 }
 
@@ -153,6 +172,19 @@ mod tests {
             ("редирект со старого адреса", "admin_redirect_create"),
             ("змінити колір кнопки", "admin_design_set"),
             ("свій css", "admin_css_get"),
+            ("які кольори сайту можна змінити", "admin_design_options"),
+            ("цвет шапки сайта", "admin_design_options"),
+            ("шрифт на сайте", "admin_design_options"),
+            ("встановити готовий дизайн", "admin_design_apply"),
+            ("какие есть шаблоны дизайна", "admin_design_gallery"),
+            ("повернути старий дизайн", "admin_design_rollback"),
+            ("переставити блоки на головній", "admin_design_block_move"),
+            ("убрать блок бренды с главной", "admin_design_block_move"),
+            ("какие блоки на странице товара", "admin_design_blocks"),
+            ("поміняти картинку банера", "admin_banner_update"),
+            ("выключить баннер", "admin_banner_update"),
+            ("список баннеров", "admin_banners"),
+            ("два баннера рядом на главной", "admin_banner_place_set"),
             ("скасувати замовлення і повернути на склад", "admin_order_status_change"),
             ("найди товар по артикулу", "get_product"),
             ("поменяй цену товара", "admin_products_price_set"),

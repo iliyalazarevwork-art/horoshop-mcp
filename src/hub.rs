@@ -1,6 +1,6 @@
 //! All stores of the user and the one door to every operation.
 
-use crate::access::{Level, Rights, State};
+use crate::access::{Level, Rights, Section, State};
 use crate::agents::{Limits, Who};
 use crate::config::{self, Config, Options, StoreConf};
 use crate::error::{Error, Kind, Result, bad_args, not_found};
@@ -170,6 +170,12 @@ impl Hub {
         let (who, r) = limits.iter().find(refuses).unwrap_or(&limits[0]);
         let why = by.filter(|_| !starter(r).has(need)).map_or_else(|| r.why(op, sections, need), |b| r.why(b, sections, need));
         Err(Error::new(Kind::Denied, format!("{who} {why}. The rule: {r}")).hint(format!("{plan}{}", who.place())))
+    }
+
+    /// What an operation may do in other sections than its own.
+    pub fn level(&self, op: &Op, store: &str, sections: &[Section]) -> Level {
+        let limits = self.limits().of(store).unwrap_or_else(|_| vec![(Who::Program, Rights::same(Level::OFF))]);
+        limits.iter().map(|(_, r)| r.of(op, sections)).fold(Level::FULL, Level::and)
     }
 
     /// The refusal of an operation that learned only from the content of a call that it needs one more right.
@@ -345,6 +351,15 @@ pub mod tests {
         let s = ToolSet::parse("all").unwrap();
         assert!(s.lists(catalog));
         assert!(ToolSet::parse("order").unwrap_err().hint.unwrap().contains("orders"));
+    }
+
+    #[test]
+    fn an_operation_can_ask_what_it_may_do_in_another_section() {
+        let apply = ops::find("admin_design_apply").unwrap();
+        let level = |rule: &str, store: &str| agent(TWO, rule).level(apply, store, &[Section::Content]);
+        assert_eq!((level(r#""full""#, "a"), level(r#""full,content:read""#, "a")), (Level::FULL, Level::READ));
+        assert_eq!(level(r#""read,design:full""#, "a"), Level::READ, "a new design may not touch the banners of this store");
+        assert_eq!(level(r#""full""#, "nothing"), Level::OFF, "nobody knows the limits of this store");
     }
 
     const READ: Rights = Rights::same(Level::READ);

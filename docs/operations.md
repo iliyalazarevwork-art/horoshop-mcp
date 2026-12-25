@@ -16,7 +16,7 @@ A rule of the rights names the section of a group (`orders:read`) or one operati
 - [Storefront](#storefront): 6
 - [Settings of the store](#settings-of-the-store): 12
 - [SEO](#seo): 11
-- [Design](#design): 6
+- [Design](#design): 12
 - [Any record of the admin panel](#any-record-of-the-admin-panel): 6
 - [Products in the admin panel](#products-in-the-admin-panel): 8
 - [Marketplace feeds](#marketplace-feeds): 6
@@ -24,7 +24,7 @@ A rule of the rights names the section of a group (`orders:read`) or one operati
 - [Dictionaries](#dictionaries): 8
 - [Product templates](#product-templates): 7
 - [Languages](#languages): 4
-- [Pages, categories, blog, banners, filters](#pages-categories-blog-banners-filters): 13
+- [Pages, categories, blog, banners, filters](#pages-categories-blog-banners-filters): 15
 
 ## Search and batch
 
@@ -658,10 +658,11 @@ Group `design`. Access: `design`.
 
 ### horoshop_admin_design_set
 
-*Changes.* Merges a patch into one section: groups are merged, values and lists are replaced. Read the section first. The store builds its styles itself. A change can be taken back with horoshop_admin_design_rollback.
+*Changes.* Writes settings of the design. values: full paths from horoshop_admin_design_options. Or a patch for one section: groups are merged, values and lists are replaced. The store builds its styles itself. A change can be taken back with horoshop_admin_design_rollback.
 
-- `section` (required): `string`. Section or a deeper path: common.style
-- `patch` (required): `object`. Only what changes: {"button":{"color":"#fff"}}
+- `values`: `object`. {"common.style.button.special.background":"#0a7"}
+- `section`: `string`. Or a section: common.style
+- `patch`: `object`. Only what changes in it: {"button":{"color":"#fff"}}
 - `recompile`: `bool`. true: build the styles one more time after the save
 
 ### horoshop_admin_design_history
@@ -672,7 +673,7 @@ Group `design`. Access: `design`.
 
 ### horoshop_admin_design_rollback
 
-*Changes.* Returns the values that the design had before one change of horoshop_admin_design_set. Give its changeId. The banners stay as they are. To do the change again, take the new changeId back.
+*Changes.* Takes one change of this server back, by its changeId: the settings and the banners that it touched. Later changes in other places stay. To do the change again, take the new changeId back.
 
 - `id` (required): `int`. Id of the change
 
@@ -687,6 +688,66 @@ Group `design`. Access: `design`.
 - `desktop`: `string`. Full CSS for computers
 - `mobile`: `string`. Full CSS for phones
 - `force`: `bool`. true: write also when the current CSS reads empty or the check fails
+
+### horoshop_admin_design_options
+
+*Reads.* Every setting that the design editor of the panel can change: its path, its name, the value now, the allowed values. Write it with horoshop_admin_design_set values={path: value}. Without search and section it counts the settings of each part.
+
+- `search`: `string`. What to change: колір кнопки купити, шрифт, font
+- `section`: `string`. Only this part: header, mobile.catalog, common.style
+- `limit`: `int`. Default 30
+
+### horoshop_admin_design_blocks
+
+*Reads.* Which blocks stand on a page and in which order, on a computer and on a phone. on:false = hidden, unused = the design has it and the page does not show it. The settings of a block: horoshop_admin_design_options section=<settings>.<block>.
+
+- `page`: `home|header|menu|footer|catalog|categories|product|brands|favorites`. Default home. menu is only on phones, footer only on computers
+- `device`: `computer|phone`. Default both
+
+### horoshop_admin_design_block_move
+
+*Changes.* Puts one block of a page before or after another one, or in another part of the page, and turns it on or off. On computers and phones together, if device does not say more. horoshop_admin_design_rollback takes it back.
+
+- `block` (required): `string`. Block from horoshop_admin_design_blocks: brands
+- `page`: `home|header|menu|footer|catalog|categories|product|brands|favorites`. Default home
+- `before`: `string`. Block that comes after it
+- `after`: `string`. Or the block over it
+- `part`: `string`. Or a part of the page, to its end: bottom_right
+- `on`: `bool`. false: buyers do not see it
+- `device`: `computer|phone`. Default both
+
+### horoshop_admin_banner_place_set
+
+*Changes.* A place on the home page where banners stand: how many in a row, the height, what is over it. Without section it makes a new place, then fill it with horoshop_admin_banner_create. A new form also changes the banners in it. horoshop_admin_design_rollback takes it back. Access: `design`, `content`.
+
+- `section`: `string`. Place from horoshop_admin_banners. Leave it out to make a new one
+- `form`: `block|2x|3x|4x|blockplus|cover|wideblock|wide2x|wide3x|wide4x`. block: one picture, several change each other. 2x, 3x, 4x: so many side by side. blockplus: a big one and two small ones. cover, wide…: from edge to edge of the screen
+- `size`: `s|m|l`. Height
+- `gaps`: `0px|8px|16px|24px`. Between the pictures
+- `radius`: `0px|2px|4px|8px`. Round corners
+- `phoneLayout`: `default|slider|column|2-column`. A row on a phone. default: as on a computer
+- `before`: `string`. Block of the home page that comes after it: brands. A new place goes to the top by default
+- `after`: `string`. Or the block over it
+- `showOn`: `any|computer|phone`
+- `on`: `bool`. false: buyers do not see it
+- `remove`: `bool`. true: the place goes away. Its banners stay in the panel, nobody sees them
+
+### horoshop_admin_design_gallery
+
+*Reads.* Searches the ready designs that fit this store: number, name, demo shop, picture of the home page. Also says which design the store has. Without a filter it lists the categories, colours and styles. horoshop_admin_design_apply installs one.
+
+- `search`: `string`. Number or a part of the name
+- `category`: `string`. What the shop sells: Одяг і взуття
+- `color`: `string`. Main colour: Чорний
+- `style`: `string`. Мінімалізм, Темний…
+- `limit`: `int`. Default 20
+
+### horoshop_admin_design_apply
+
+*Changes many records, or for good.* Puts a design of the gallery on the store: colours, fonts, header, footer, blocks of the pages. Products, texts and the store's own CSS stay. Buyers see it at once. The banners of the store stay on in the places that the new design has. horoshop_admin_design_rollback with the changeId returns the old look and the banners. Access: `design`, `content`.
+
+- `design` (required): `id`. Number or name from horoshop_admin_design_gallery
+- `keepBanners`: `bool`. Default true. false: as in the panel, the banners go off and empty ones of the right size take their places
 
 ## Any record of the admin panel
 
@@ -1204,26 +1265,69 @@ Group `content`. Access: `content`.
 - `allowPlaceholderLoss`: `bool`. true: a new text can lose words like {title}
 - `payloadFile`: `string`. Absolute path of a JSON file with long arguments of this call
 
+### horoshop_admin_banners
+
+*Reads.* The places for banners of this design in the order of the page, the picture size of each place, and the banners in it: pages, picture, link, texts. notVisible says why buyers do not see a banner. Delete one with horoshop_admin_record_delete entity=banners.
+
+- `section`: `string`. Only this place
+
 ### horoshop_admin_banner_create
 
-*Changes.* Creates a banner with a picture in a place of the design. Refuses a place that no page shows. enabled:false keeps it hidden from buyers.
+*Changes.* Puts a picture, or only a colour with texts and buttons, in a place of the design. section top is a line of text over the header. Refuses a place that no page shows. Without a picture file: background and elements.
 
-- `section` (required): `banner_line_1|banner_line_2|banner_line_3|top|banner_line_top|banner_line_bottom`. Place in the design
-- `template` (required): `image|image_2x|image_3x|image_big|image_column|image_cover|image_small|image_wide|image_wide2x|image_wide3x|image_wideblock|product|product_big|product_column|product_cover|product_small|product_wide`. Size and form
+- `section` (required): `string`. Place from horoshop_admin_banners: banner_line_1, top, banner_line_top…
 - `title` (required): `string`. Name in the panel
+- `template`: `string`. Not needed: the place decides the form
 - `path`: `string`. Absolute path of the picture
 - `url`: `string`. Or an https address of it
 - `base64`: `string`. Or its bytes
-- `page`: `id`. Page id or path. Default 1 (home). Empty: all pages
-- `lang`: `int`. Language id of the picture. Default: the main one
-- `alt`: `string`. Text of the picture
-- `imageTitle`: `string`. Hint over the picture
-- `borderColor`: `string`. #rrggbb
-- `link`: `string`. Where a click goes
-- `enabled`: `bool`. Default true
-- `allowInvisibleSection`: `bool`. true: also a place that no page shows
 - `filename`: `string`
 - `contentType`: `string`
+- `page`: `id|[id]`. Pages that show it: ids or paths. A new banner: default 1, the home page
+- `link`: `string`. Where a click goes: /sale/, https://… or a page id
+- `alt`: `string`. Text of the picture for search engines
+- `imageTitle`: `string`. Hint over the picture
+- `borderColor`: `string`. #rrggbb
+- `background`: `string`. #rrggbb. Behind the picture or instead of it
+- `elements`: `[{id?: string, type?: text|button|image, text?: string, image?: string, x?: number, y?: number, width?: number, size?: number, color?: string, background?: string, radius?: number, bold?: bool, align?: left|center|right, link?: string, newTab?: bool}]`. Texts and buttons over the picture: the whole new list, up to 12
+- `text`: `string`. Only section top: the line over the header
+- `textColor`: `string`. Only top
+- `height`: `s|m|l`. Only top
+- `device`: `any|desktop|mobile`. Only top: who sees it
+- `closeButton`: `bool`. Only top: a buyer can close it
+- `lang`: `id`. ua, ru, en… Default: every language of the store
+- `enabled`: `bool`. false: buyers do not see it
+- `position`: `int`. 1 = the first in its place. A new banner: default the last
+- `allowInvisibleSection`: `bool`. true: also when no page shows it
+
+### horoshop_admin_banner_update
+
+*Changes.* Changes only what you name: the picture, the link, the texts over it, the pages, the place, the order (position). enabled:false hides it.
+
+- `id` (required): `int`. Banner id
+- `section`: `string`. Move it to another place
+- `title`: `string`. Name in the panel
+- `path`: `string`. Absolute path of the picture
+- `url`: `string`. Or an https address of it
+- `base64`: `string`. Or its bytes
+- `filename`: `string`
+- `contentType`: `string`
+- `page`: `id|[id]`. Pages that show it: ids or paths. A new banner: default 1, the home page
+- `link`: `string`. Where a click goes: /sale/, https://… or a page id
+- `alt`: `string`. Text of the picture for search engines
+- `imageTitle`: `string`. Hint over the picture
+- `borderColor`: `string`. #rrggbb
+- `background`: `string`. #rrggbb. Behind the picture or instead of it
+- `elements`: `[{id?: string, type?: text|button|image, text?: string, image?: string, x?: number, y?: number, width?: number, size?: number, color?: string, background?: string, radius?: number, bold?: bool, align?: left|center|right, link?: string, newTab?: bool}]`. Texts and buttons over the picture: the whole new list, up to 12
+- `text`: `string`. Only section top: the line over the header
+- `textColor`: `string`. Only top
+- `height`: `s|m|l`. Only top
+- `device`: `any|desktop|mobile`. Only top: who sees it
+- `closeButton`: `bool`. Only top: a buyer can close it
+- `lang`: `id`. ua, ru, en… Default: every language of the store
+- `enabled`: `bool`. false: buyers do not see it
+- `position`: `int`. 1 = the first in its place. A new banner: default the last
+- `allowInvisibleSection`: `bool`. true: also when no page shows it
 
 ### horoshop_admin_indexed_filter_create
 

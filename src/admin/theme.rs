@@ -137,23 +137,147 @@ pub fn diff(now: &Value, patch: &Value, path: &str, whole: bool, out: &mut Vec<C
     }
 }
 
-/// What to write to get the old values of these paths back. A value that was not there goes
-/// with the group above it: the store writes values, it does not remove them.
-pub fn old_values(before: &Value, changed: &[&str]) -> Map<String, Value> {
-    let mut out = Map::new();
-    for path in changed {
-        let mut p = *path;
-        while at(before, p).is_err() {
-            let Some((up, _)) = p.rsplit_once('.') else { break };
-            p = up;
+/// Everything that is different between two states of the whole design.
+pub fn whole_diff(before: &Value, after: &Value) -> Vec<Change> {
+    let mut out = Vec::new();
+    diff(before, after, "", true, &mut out);
+    out.iter_mut().for_each(|(path, ..)| *path = path.trim_start_matches('.').to_string());
+    out
+}
+
+/// One value from before a change.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Old {
+    pub path: String,
+    /// None: the design did not have it.
+    pub was: Option<Value>,
+    /// What the change made of a list. Later changes can put more blocks in the same list.
+    pub list: Option<Vec<Value>>,
+}
+
+pub fn old_values(before: &Value, changes: &[Change]) -> Vec<Old> {
+    let one =
+        |(path, was, new): &Change| Old { path: path.clone(), was: at(before, path).ok().cloned(), list: new.as_array().filter(|_| was.is_array()).cloned() };
+    changes.iter().map(one).collect()
+}
+
+/// A value to change. The groups on the way to it appear. An empty group of the store is an empty list.
+pub fn at_mut<'a>(design: &'a mut Value, path: &str) -> Option<&'a mut Value> {
+    let mut v = design;
+    for key in path.split('.') {
+        if !v.is_object() && v.as_array().is_none_or(Vec::is_empty) {
+            *v = json!({});
         }
-        if let Ok(v) = at(before, p) {
-            out.insert(p.into(), v.clone());
+        v = match v {
+            Value::Array(l) => l.get_mut(key.parse::<usize>().ok()?)?,
+            v => &mut v[key],
+        };
+    }
+    Some(v)
+}
+
+/// The items that two lists have in the same order: their numbers in the first list and in the second one.
+fn common(a: &[Value], b: &[Value]) -> (Vec<usize>, Vec<usize>) {
+    let mut best = vec![vec![0; b.len() + 1]; a.len() + 1];
+    for (i, j) in (0..a.len()).rev().flat_map(|i| (0..b.len()).rev().map(move |j| (i, j))) {
+        best[i][j] = if a[i] == b[j] { best[i + 1][j + 1] + 1 } else { best[i + 1][j].max(best[i][j + 1]) };
+    }
+    let (mut i, mut j, mut same) = (0, 0, (Vec::new(), Vec::new()));
+    while i < a.len() && j < b.len() {
+        if a[i] == b[j] {
+            same.0.push(i);
+            same.1.push(j);
+            (i, j) = (i + 1, j + 1);
+        } else if best[i + 1][j] >= best[i][j + 1] {
+            i += 1;
+        } else {
+            j += 1;
         }
     }
-    let all: Vec<String> = out.keys().cloned().collect();
-    out.retain(|p, _| !all.iter().any(|group| p.strip_prefix(group.as_str()).is_some_and(|rest| rest.starts_with('.'))));
+    same
+}
+
+/// A list without one change: the change made `new` from `was`, later changes made `now`. The blocks
+/// of the later changes stay. None: a later change made the same group of blocks different.
+fn undo(now: &[Value], was: &[Value], new: &[Value]) -> Option<Vec<Value>> {
+    let same = common(was, new);
+    let mut out = now.to_vec();
+    let mut later = Vec::new();
+    for item in new.iter().enumerate().filter(|(n, _)| !same.1.contains(n)).map(|(_, x)| x) {
+        match out.iter().position(|x| x == item) {
+            Some(n) => drop(out.remove(n)),
+            None if item["blocks"].is_array() => return None,
+            None => later.push(item),
+        }
+    }
+    // A block that a later change took away stays away.
+    for (n, item) in was.iter().enumerate().filter(|(n, x)| !same.0.contains(n) && !later.contains(x)) {
+        let over = was[..n].iter().rev().find_map(|x| out.iter().position(|y| y == x));
+        out.insert(over.map_or(0, |at| at + 1), item.clone());
+    }
+    Some(out)
+}
+
+/// The design of today without one change, and the lists where a later change goes away with it.
+pub fn without(now: &Value, old: &[Old]) -> (Value, Vec<String>) {
+    let (mut then, mut lost) = (now.clone(), Vec::new());
+    for Old { path, was, list } in old {
+        match (was, path.rsplit_once('.')) {
+            (Some(was), _) => {
+                let Some(v) = at_mut(&mut then, path) else { continue };
+                let merged = match (&*v, was, list) {
+                    (Value::Array(now), Value::Array(was), Some(new)) if now != new => {
+                        let list = undo(now, was, new).map(Value::Array);
+                        if list.is_none() {
+                            lost.push(path.clone());
+                        }
+                        list
+                    }
+                    _ => None,
+                };
+                *v = merged.unwrap_or_else(|| was.clone());
+            }
+            (None, Some((group, key))) if at(&then, path).is_ok() => {
+                if let Some(Value::Object(m)) = at_mut(&mut then, group) {
+                    m.shift_remove(key);
+                }
+            }
+            _ => {}
+        }
+    }
+    (then, lost)
+}
+
+/// What to write so that these paths are as in this design. A path that it does not have goes
+/// with the group above it: the store writes values, it does not remove them.
+pub fn to_write(design: &Value, changes: &[Change]) -> Vec<(String, Value)> {
+    let there = |path: &str| {
+        let mut p = path;
+        while at(design, p).is_err() {
+            p = p.rsplit_once('.')?.0;
+        }
+        Some(p.to_string())
+    };
+    let paths: Vec<String> = changes.iter().filter_map(|(p, ..)| there(p)).collect();
+    let inside = |p: &str| paths.iter().any(|group| p.strip_prefix(group.as_str()).is_some_and(|rest| rest.starts_with('.')));
+    let mut out: Vec<(String, Value)> = Vec::new();
+    for p in &paths {
+        if !inside(p)
+            && !out.iter().any(|(x, _)| x == p)
+            && let Ok(v) = at(design, p)
+        {
+            out.push((p.clone(), v.clone()));
+        }
+    }
     out
+}
+
+/// True when the store kept this value. An empty group comes back as an empty list, or not at all.
+pub fn kept(after: &Value, path: &str, value: &Value) -> bool {
+    let empty = |v: &Value| v.is_null() || v.as_object().is_some_and(Map::is_empty) || v.as_array().is_some_and(Vec::is_empty);
+    let mut lost = Vec::new();
+    diff(at(after, path).unwrap_or(&Value::Null), value, path, true, &mut lost);
+    lost.iter().all(|(_, now, wanted)| empty(now) && empty(wanted))
 }
 
 /// Looks for a broken CSS before it breaks the store: brackets, quotes and comments.
@@ -230,14 +354,89 @@ mod tests {
         assert!(at(&v, "common.styles").unwrap_err().hint.unwrap().contains("style, list"));
     }
 
+    fn changed(before: &Value, after: &Value) -> Vec<Old> {
+        old_values(before, &whole_diff(before, after))
+    }
+
+    fn old(path: &str, was: Option<Value>) -> Old {
+        Old { path: path.into(), was, list: None }
+    }
+
+    fn written(then: &Value, now: &Value) -> Value {
+        json!(to_write(then, &whole_diff(now, then)).into_iter().collect::<Map<_, _>>())
+    }
+
     #[test]
-    fn the_old_values_bring_the_design_back() {
-        let before = json!({ "header": { "fixed": true, "style": { "color": "#000" } }, "x": { "list": [1] } });
-        let old = old_values(&before, &["header.style.color", "x.list"]);
-        assert_eq!(json!(old), json!({ "header.style.color": "#000", "x.list": [1] }));
-        // A new setting can only go away with its group, and the group already holds the rest.
-        let old = old_values(&before, &["header.style.color", "header.style.new.deep", "header.fixed"]);
-        assert_eq!(json!(old), json!({ "header.style": { "color": "#000" }, "header.fixed": true }));
+    fn a_change_goes_back_and_the_later_ones_stay() {
+        let first = json!({ "places": { "a": { "form": "2x" } }, "header": { "color": "#000", "fixed": true }, "list": [1] });
+        // One change makes the place b, a later one makes c and changes a.
+        let mut second = first.clone();
+        second["places"]["b"] = json!({ "form": "3x" });
+        second["header"]["color"] = json!("#111");
+        let mut third = second.clone();
+        third["places"]["c"] = json!({ "form": "4x" });
+        third["places"]["a"]["form"] = json!("block");
+        let then = without(&third, &changed(&first, &second)).0;
+        assert_eq!(then["places"], json!({ "a": { "form": "block" }, "c": { "form": "4x" } }), "only b goes away");
+        assert_eq!(
+            written(&then, &third),
+            json!({ "places": then["places"], "header.color": "#000" }),
+            "the store removes nothing, so the group goes without b"
+        );
+        // A place that went away comes back alone.
+        let mut gone = third.clone();
+        gone["places"].as_object_mut().unwrap().shift_remove("a");
+        let mut later = gone.clone();
+        later["places"]["c"]["form"] = json!("2x");
+        let then = without(&later, &changed(&third, &gone)).0;
+        assert_eq!(written(&then, &later), json!({ "places.a": { "form": "block" } }));
+        assert_eq!(then["places"]["c"]["form"], "2x");
+    }
+
+    #[test]
+    fn a_group_covers_what_is_inside_it() {
+        let before = json!({ "header": { "style": { "color": "#000" }, "fixed": true } });
+        let mut after = before.clone();
+        after["header"]["style"] = json!({ "color": "#fff", "new": { "deep": 1 } });
+        after["header"]["fixed"] = json!(false);
+        assert_eq!(written(&before, &after), json!({ "header.style": { "color": "#000" }, "header.fixed": true }));
+        // The group of an old value can be gone, be empty, or be a value now.
+        for now in [json!({}), json!({ "header": [] }), json!({ "header": "no" })] {
+            assert_eq!(without(&now, &[old("header.style.color", Some(json!("#000")))]).0, json!({ "header": { "style": { "color": "#000" } } }));
+        }
+        let top = json!({ "new": 1 });
+        assert_eq!(without(&top, &[old("new", None), old("old.x", None)]).0, top, "the whole design is no group to write");
+    }
+
+    #[test]
+    fn a_list_goes_back_without_the_blocks_of_later_changes() {
+        // Letters are blocks. The change made `new` from `was`, a later one made `now`.
+        let list = |s: &str| s.split_whitespace().map(|x| json!({ "path": x })).collect::<Vec<_>>();
+        let back = |was: &str, new: &str, now: &str| {
+            let words = undo(&list(now), &list(was), &list(new)).unwrap();
+            words.iter().map(|x| x["path"].as_str().unwrap()).collect::<Vec<_>>().join(" ")
+        };
+        assert_eq!(back("x y", "A x y", "B A x y"), "B x y", "a new place goes, the later one stays");
+        assert_eq!(back("x P y", "x y", "x y Q"), "x P y Q", "a place that went away is back at its old place");
+        assert_eq!(back("a M b", "a b M", "a b M c"), "a M b c", "a block moves back");
+        assert_eq!(back("a M b", "a b M", "a b"), "a b", "a later change took the block away");
+        assert_eq!(back("a b c", "c d a", "c d Z a"), "a b c Z", "another design goes, the place that a person made in it stays");
+        assert_eq!(back("P a", "a", "b a"), "P b a");
+    }
+
+    #[test]
+    fn a_group_that_a_later_change_made_different_goes_back_whole() {
+        let page = |first: &str, second: &str| json!({ "page": { "blocks": [{ "blocks": [first] }, { "blocks": [second] }] } });
+        let change = changed(&page("a", "b"), &page("A", "b"));
+        assert_eq!(without(&page("A", "later"), &change), (page("a", "later"), vec![]), "the later change was in another group");
+        assert_eq!(without(&page("later", "b"), &change), (page("a", "b"), vec!["page.blocks".to_string()]), "the answer says that both go");
+    }
+
+    #[test]
+    fn an_empty_group_comes_back_as_a_list() {
+        let after = json!({ "banners": [], "x": { "a": [], "b": 1 } });
+        assert!(kept(&after, "banners", &json!({})) && kept(&after, "x", &json!({ "a": {}, "b": 1 })) && kept(&after, "x.gone", &json!({})));
+        assert!(!kept(&after, "x", &json!({ "a": {}, "b": 2 })) && !kept(&after, "x", &json!({ "b": 1, "c": 1 })) && !kept(&after, "x.gone", &json!(false)));
     }
 
     #[test]
