@@ -3,8 +3,8 @@
 //! They are opened with the session of the panel, so the cart is the cart of the
 //! signed-in panel user. A browser check of the store is never passed by the program.
 
-use super::{Ctx, Op};
-use crate::error::{Error, Kind, Result, bad_args, rejected, unexpected};
+use super::{Ctx, Op, products};
+use crate::error::{Error, Kind, Result, bad_args, not_found, rejected, unexpected};
 use crate::html;
 use crate::net::Req;
 use crate::op;
@@ -13,6 +13,7 @@ use serde_json::{Map, Value, json};
 
 const GROUP: &str = "storefront";
 
+const APPEND: &str = "appendProduct";
 const HASH: Param = req("hash", T::Str, "Hash of a line, from horoshop_cart_get");
 
 pub const OPS: &[Op] = &[
@@ -22,7 +23,7 @@ pub const OPS: &[Op] = &[
     op!(Write "horoshop_cart_add", "Add a product to the test cart",
         "Adds to the cart of the signed-in panel user at once. No order is made.",
         "додати в кошик добавить в корзину",
-        [req("product", T::Id, "Product id of the storefront"), opt("quantity", T::Int, "Default 1"), opt("type", T::Str, "Default product")], cart_add),
+        [req("product", T::Id, "Article, or product id. Only digits: the id"), opt("quantity", T::Int, "Default 1"), opt("type", T::Str, "Default product")], cart_add),
     op!(Write "horoshop_cart_set_quantity", "Quantity of a cart line",
         "Sets the quantity of one line of the test cart at once.", "кількість в кошику количество в корзине", [HASH, req("quantity", T::Int, "1 or more")], cart_set),
     op!(Write "horoshop_cart_remove", "Remove a cart line",
@@ -50,11 +51,18 @@ async fn cart(c: &Ctx, action: &str, fields: &[(&str, &str)], read: bool) -> Res
     let r = c.admin().widget(&format!("/_widget/ajax_cart/{action}/"), &all, read).await?;
     check_page(&r.text)?;
     if !r.ok() {
-        return Err(
-            rejected(format!("The cart did not take «{action}»: {}", r.message())).hint("Check the product id, the hash and whether the product can be bought")
-        );
+        return Err(refusal(action, &r.message()));
     }
     Ok(r.response)
+}
+
+/// The words of the store. For an unknown product it sends a list with an empty text.
+fn refusal(action: &str, message: &str) -> Error {
+    let e = match message.trim_matches(['[', ']', '"', ' ']) {
+        "" => rejected("The cart refused the change"),
+        why => rejected(format!("The cart refused the change: {why}")),
+    };
+    if action == APPEND { e.hint("The product may not exist, or it cannot be bought") } else { e }
 }
 
 /// The answer of the cart without what only the page needs.
@@ -96,14 +104,24 @@ fn line<'a>(cart: &'a Value, key: &str, value: &str) -> Option<&'a Value> {
     cart["items"].as_array()?.iter().find(|i| i[key].as_str().map(String::from).unwrap_or_else(|| i[key].to_string()) == value)
 }
 
+/// The cart knows only ids, a person names the article.
+async fn product_id(c: &Ctx, product: &str) -> Result<String> {
+    if product.bytes().all(|b| b.is_ascii_digit()) {
+        return Ok(product.to_string());
+    }
+    let found = products::find_products(c, &[product.to_string()], &[]).await?;
+    found.rows.first().map(|r| r.id.clone()).ok_or_else(|| not_found(format!("There is no product with the article {product}")))
+}
+
 async fn cart_add(c: &Ctx, a: &Args) -> Result<Value> {
-    let (product, kind) = (a.need("product")?, a.str("type").unwrap_or("product"));
+    let kind = a.str("type").unwrap_or("product");
     let quantity = a.int("quantity").unwrap_or(1);
     if quantity < 1 {
         return Err(bad_args("quantity starts at 1"));
     }
     let quantity = quantity.to_string();
-    let out = summary(&cart(c, "appendProduct", &[("product[id]", product), ("product[type]", kind), ("product[quantity]", &quantity)], false).await?);
+    let product = &product_id(c, a.need("product")?).await?;
+    let out = summary(&cart(c, APPEND, &[("product[id]", product), ("product[type]", kind), ("product[quantity]", &quantity)], false).await?);
     if line(&out, "id", product).is_none() {
         return Err(rejected(format!("The cart did not take the product {product}")).hint("The id may not exist, or the product cannot be bought"));
     }
@@ -210,6 +228,15 @@ mod tests {
         assert_eq!(v, json!({"items":[{"hash":"h1","id":5,"title":"T","quantity":2,"price":10}],"quantity":2,"sum":20,"sumWithoutDiscount":20}));
         assert!(line(&v, "id", "5").is_some() && line(&v, "hash", "h1").is_some() && line(&v, "hash", "h2").is_none());
         assert_eq!(summary(&json!({"total":{"items":[]}}))["items"], json!([]));
+    }
+
+    #[test]
+    fn a_refusal_gives_the_words_of_the_store() {
+        let e = refusal("setCouponCode", "Код неправильний");
+        assert_eq!((e.message.as_str(), e.hint), ("The cart refused the change: Код неправильний", None));
+        let e = refusal(APPEND, "[\"\"]");
+        assert_eq!(e.message, "The cart refused the change");
+        assert!(e.hint.unwrap().contains("cannot be bought"));
     }
 
     #[test]

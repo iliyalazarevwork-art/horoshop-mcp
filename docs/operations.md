@@ -367,7 +367,7 @@ Group `storefront`.
 
 *Writes.* Adds to the cart of the signed-in panel user at once. No order is made.
 
-- `product` (required): `id`. Product id of the storefront
+- `product` (required): `id`. Article, or product id. Only digits: the id
 - `quantity`: `int`. Default 1
 - `type`: `string`. Default product
 
