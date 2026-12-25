@@ -40,7 +40,7 @@
 
 ## Встановлення
 
-Візьміть програму для своєї системи з [останнього релізу](../../releases/latest) або зберіть її через [Rust](https://rustup.rs/):
+Зберіть програму через [Rust](https://rustup.rs/). Це одна-дві хвилини:
 
 ```bash
 cargo install --locked --git https://github.com/iliyalazarevwork-art/horoshop-mcp

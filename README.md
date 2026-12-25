@@ -40,7 +40,7 @@ Why it is fast:
 
 ## Install
 
-Take the program for your system from [the latest release](../../releases/latest), or build it with [Rust](https://rustup.rs/):
+Build it with [Rust](https://rustup.rs/). It takes one or two minutes:
 
 ```bash
 cargo install --locked --git https://github.com/iliyalazarevwork-art/horoshop-mcp
