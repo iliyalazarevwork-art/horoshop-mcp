@@ -11,6 +11,7 @@ src/schema.rs         parameter types       checks the arguments before your fun
 src/hub.rs            the only door         store, access, dryRun default, pick
 src/access.rs         what the AI may do    levels, sections of a store, the rule as text
 src/agents.rs         who sets the limits   the program, the agent, the store
+src/ops/design_options.json   the settings of the design editor: path, kind, names (uk, ru, en), values, more words for the search
 src/rules_page.rs     `horoshop-mcp agents` the page with the rights, names of tools in src/ops/uk.rs
 ```
 

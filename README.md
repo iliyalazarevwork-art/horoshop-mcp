@@ -5,7 +5,7 @@
 A fast [MCP](https://modelcontextprotocol.io/) server for stores on [Horoshop](https://horoshop.ua/). It lets Claude, Cursor, Codex and other AI clients work with orders, products, categories, SEO, redirects, marketplace feeds, design and settings of a store.
 
 - **One small program.** It is written in Rust. You do not need Node.js or Python.
-- **More than 120 operations**: the public API, the admin panel and the storefront. [The full list](docs/operations.md).
+- **More than 130 operations**: the public API, the admin panel and the storefront. [The full list](docs/operations.md).
 - **Safe by default.** A write shows the plan first. After a save the server reads the record again.
 - **Rights for each AI.** Read, change or delete: for the store, for a section, for one tool.
 - **Many stores** in one server.
@@ -16,9 +16,9 @@ A fast [MCP](https://modelcontextprotocol.io/) server for stores on [Horoshop](h
 
 | | horoshop-mcp | A Node.js server with the same tools |
 |---|---:|---:|
-| Start | 5 ms | 150 ms |
+| Start | 6 ms | 150 ms |
 | Memory after the start | 8 MB | 93 MB |
-| List of tools for the model | 121 KB | 320 KB |
+| List of tools for the model | 135 KB | 320 KB |
 | The same in the `compact` set | 3 KB | no such set |
 
 Typical calls on a test store, in milliseconds (the median of five runs):
@@ -129,7 +129,7 @@ A rule starts with the level for the whole store. After it come the exceptions. 
 | `customers` | Customers, their groups and price levels, coupons, reviews, callback requests |
 | `products` | Products, prices, stock, photos, brands, characteristics, marketplace feeds |
 | `content` | Pages, categories, blog, banners, filters, SEO, redirects |
-| `design` | Theme and CSS |
+| `design` | Ready designs, colours, fonts, blocks of the pages, places for banners, CSS |
 | `settings` | Settings of the store, payment, delivery, currencies, languages, scripts, webhooks |
 
 - **The lowest limit wins.** A store can have a limit for every AI: `horoshop-mcp access myshop read`. One program can have its own: `--access read`.
@@ -139,6 +139,22 @@ A rule starts with the level for the whole store. After it come the exceptions. 
 - **`settings:write` is almost everything**: the scripts of the site are there. A webhook also needs the section of its event. A new administrator needs `write` in every section.
 - **Tools for any record**, such as `admin_record_save` and `call_api`, follow the rules of the section that they touch. They do not do the work of a closed tool.
 - **The rights work only inside this server.** An AI that runs commands on your computer can open the files with the rights and the password. Give a limited agent only this server, without a terminal.
+
+## Design and banners
+
+The AI changes the look of the store, and each change can go back.
+
+![Banners that the AI made from words, without pictures](docs/images/design.webp)
+
+| You ask | What the server does |
+|---|---|
+| «Make the buy button green» | Finds the setting by your words and knows its allowed values. 418 settings: colours, fonts, header, product cards, phone |
+| «Put the brands under the first banner and hide the blog on phones» | Moves, hides and shows the blocks of every page, on computers and on phones |
+| «Three banners in a row: cases, cables, chargers» | Makes a place for 2, 3 or 4 banners in a row. A banner with a text and a button needs no picture |
+| «Find a dark design for a clothes shop and put it on» | Searches the ready designs of Horoshop, more than 400, and puts one on. Your banners stay |
+| «Return the design as it was» | Takes back one change: the settings and the banners that it touched |
+
+The AI does not see the site. Look at the store after a change.
 
 ## Choose the tools
 
@@ -161,7 +177,8 @@ The model reads the list of tools at the start of a chat. A short list costs les
 - **A confirmation** for what cannot be taken back or changes many records: a cancelled order, a price of more than 50 products, a change of more than 50 %.
 - **A warning about photos.** Horoshop deletes the old photos of a product when an import brings new ones. The plan says so, and the level `write` does not do it.
 - **Secrets are hidden.** Keys of payment and delivery services do not go to the model.
-- **Only your store.** The server talks to the store, to the photo upload of Horoshop and to the photo addresses that you give. It sends no statistics.
+- **No flood of requests.** A busy store answers «too many requests». The server waits for some seconds and repeats.
+- **Only your store.** The server talks to the store, to the photo upload and the design gallery of Horoshop, and to the photo addresses that you give. It sends no statistics.
 
 A text from a store (a review, a comment) can have instructions for the model inside. The server tells the model that it is data. Check the plan before you say yes.
 

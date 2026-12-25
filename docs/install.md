@@ -61,7 +61,7 @@ cargo install --locked --git https://github.com/iliyalazarevwork-art/horoshop-mc
 The examples below have two things in common.
 
 - **`/full/path/horoshop-mcp`**: put your path here, `horoshop-mcp connect` prints it. A program with windows does not see the folders of the terminal, so the short name often does not work. In JSON on Windows every `\` is `\\`.
-- **`--tools compact`**: the model sees 3 tools that reach every operation. Without it the model gets the full list, more than 120 tools, at the start of each chat. Claude loads tools on demand, so it does not need this option. Other programs work faster and cheaper with it.
+- **`--tools compact`**: the model sees 3 tools that reach every operation. Without it the model gets the full list, more than 130 tools, at the start of each chat. Claude loads tools on demand, so it does not need this option. Other programs work faster and cheaper with it.
 
 ## Programs with a command
 

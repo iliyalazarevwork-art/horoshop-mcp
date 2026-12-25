@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+The AI changes the whole look of a store: ready designs, every setting, the order of the blocks, banners.
+
+- **Settings of the design by words.** `horoshop_admin_design_options` finds one of 418 settings («колір кнопки купити») with its value now and the allowed values. `horoshop_admin_design_set` takes full paths in `values`
+- **Blocks of the pages.** `horoshop_admin_design_blocks` shows what stands where, on a computer and on a phone. `horoshop_admin_design_block_move` moves, hides and shows a block
+- **Ready designs.** `horoshop_admin_design_gallery` searches more than 400 designs of Horoshop, `horoshop_admin_design_apply` puts one on. The banners of the store stay. A take-back returns the settings and the banners
+- **Banners.** `horoshop_admin_banners` shows the places and what is in them. `horoshop_admin_banner_create` and `horoshop_admin_banner_update` write texts and buttons over a picture or a colour, the order, the pages, the line over the header. `horoshop_admin_banner_place_set` makes a row for 2, 3 or 4 banners
+
+Fixed:
+
+- **A busy store.** Horoshop answers «too many requests» when many of them come at once, and the call failed. Now the server waits for some seconds and repeats
+- **The take-back of a design change** returns only what this change touched. Before, it could also undo a later change in the same list of blocks
+
 ## 0.2.0
 
 You choose what each AI may do: in the whole store, in a section or with one tool. For example, an agent that does everything but never changes an order:
