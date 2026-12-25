@@ -1044,10 +1044,10 @@ Group `languages`.
 
 ### horoshop_admin_interface_translation_get
 
-*Reads.* Theme texts of the storefront (buttons, labels, headings of characteristics). The key is the source text, often Russian: no hit by key → searchIn value.
+*Reads.* Theme texts of the storefront (buttons, labels, headings of characteristics). The key is the source text, often Russian. The value is what a buyer sees.
 
 - `search` (required): `string`. A part of the text
-- `searchIn`: `key|value`. Default key
+- `searchIn`: `key|value`. Default: both
 - `lang`: `ua|ru|en|pl|ro`. Only this language
 - `maxRows`: `int`. Default 100
 

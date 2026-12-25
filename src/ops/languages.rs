@@ -9,6 +9,7 @@ use crate::error::{Result, bad_args, not_found, rejected, unexpected};
 use crate::op;
 use crate::schema::{Args, DRY, LANG, T, lang_index, opt, req};
 use serde_json::{Value, json};
+use std::collections::HashSet;
 
 const GROUP: &str = "languages";
 const LANGUAGES: u32 = 339;
@@ -27,10 +28,10 @@ pub const OPS: &[Op] = &[
             opt("noindex", T::IntEnum(&[0, 1]), "Hide from search engines"), DRY,
         ], set),
     op!(Read "horoshop_admin_interface_translation_get", "Find interface texts",
-        "Theme texts of the storefront (buttons, labels, headings of characteristics). The key is the source text, often Russian: no hit by key → searchIn value.",
+        "Theme texts of the storefront (buttons, labels, headings of characteristics). The key is the source text, often Russian. The value is what a buyer sees.",
         "переклад інтерфейсу перевод интерфейса текст кнопки напис",
         [
-            req("search", T::Str, "A part of the text"), opt("searchIn", T::Enum(&["key", "value"]), "Default key"),
+            req("search", T::Str, "A part of the text"), opt("searchIn", T::Enum(&["key", "value"]), "Default: both"),
             opt("lang", LANG, "Only this language"), opt("maxRows", T::Int, "Default 100"),
         ], translation_get),
     op!(Write "horoshop_admin_interface_translation_set", "Change an interface text",
@@ -123,6 +124,10 @@ struct Text {
     value: String,
 }
 
+/// The columns of the table with a text field: the source text and the shown text.
+const KEY: &str = "input:0";
+const VALUE: &str = "input:1";
+
 /// Rows of the table with a part of the key or of the value. The store filters them.
 async fn find_texts(c: &Ctx, column: &str, text: &str, lang: Option<&str>, limit: usize) -> Result<(Vec<Text>, usize)> {
     let mut q = Query::all(L10N).text(column, text).first(limit);
@@ -143,14 +148,31 @@ async fn find_texts(c: &Ctx, column: &str, text: &str, lang: Option<&str>, limit
     Ok((rows, found.total))
 }
 
+/// The rows of both searches. A row with the text in its key and in its value counts once.
+fn either(keys: (Vec<Text>, usize), values: (Vec<Text>, usize), limit: usize) -> (Vec<Text>, usize) {
+    let (mut rows, total) = (keys.0, keys.1 + values.1);
+    let known: HashSet<String> = rows.iter().map(|r| r.id.clone()).collect();
+    let (twice, new): (Vec<Text>, Vec<Text>) = values.0.into_iter().partition(|r| known.contains(&r.id));
+    rows.extend(new);
+    rows.truncate(limit);
+    (rows, total - twice.len())
+}
+
 async fn translation_get(c: &Ctx, a: &Args) -> Result<Value> {
     let text = a.need("search")?.trim();
     if text.is_empty() {
         return Err(bad_args("search is empty: the table is too big to list"));
     }
-    let column = if a.str("searchIn") == Some("value") { "input:1" } else { "input:0" };
     let limit = a.int("maxRows").unwrap_or(ROWS).max(1) as usize;
-    let (rows, total) = find_texts(c, column, text, a.str("lang"), limit).await?;
+    let by = |column| find_texts(c, column, text, a.str("lang"), limit);
+    let (rows, total) = match a.str("searchIn") {
+        Some("key") => by(KEY).await?,
+        Some(_) => by(VALUE).await?,
+        None => {
+            let (keys, values) = tokio::try_join!(by(KEY), by(VALUE))?;
+            either(keys, values, limit)
+        }
+    };
     let rows: Vec<Value> = rows.iter().map(|r| json!({ "id": r.id, "key": r.key, "lang": r.lang, "value": r.value })).collect();
     Ok(json!({ "total": total, "rows": rows }))
 }
@@ -165,7 +187,7 @@ async fn row_of(c: &Ctx, a: &Args) -> Result<String> {
         return Ok(id.to_string());
     }
     let (Some(key), Some(lang)) = (a.str("key"), a.str("lang")) else { return Err(bad_args("Pass `id`, or `key` with `lang`")) };
-    let (rows, _) = find_texts(c, "input:0", key.trim(), Some(lang), 160).await?;
+    let (rows, _) = find_texts(c, KEY, key.trim(), Some(lang), 160).await?;
     let exact: Vec<&Text> = rows.iter().filter(|r| same_key(&r.key, key)).collect();
     match exact.as_slice() {
         [one] => Ok(one.id.clone()),
@@ -214,6 +236,15 @@ mod tests {
 
     fn lang(main: bool) -> Lang {
         Lang { id: 3, code: "ua", enabled: true, editable: true, main }
+    }
+
+    #[test]
+    fn a_text_found_by_its_key_and_its_value_counts_once() {
+        let t = |id: &str| Text { id: id.into(), key: String::new(), lang: "ua".into(), value: String::new() };
+        let ids = |r: &[Text]| r.iter().map(|t| t.id.clone()).collect::<Vec<_>>();
+        let (rows, total) = either((vec![t("1"), t("2")], 2), (vec![t("2"), t("3")], 9), 10);
+        assert_eq!((ids(&rows), total), (vec!["1".into(), "2".into(), "3".into()], 10));
+        assert_eq!(ids(&either((vec![t("1")], 1), (vec![t("2")], 1), 1).0), ["1"]);
     }
 
     #[test]
