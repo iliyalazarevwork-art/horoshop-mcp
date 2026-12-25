@@ -11,8 +11,8 @@ use reqwest::Method;
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use serde_json::Value;
 use std::borrow::Cow;
-use std::sync::Arc;
-use std::time::Duration;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 /// Stores sit behind a bot filter. Without a full browser string the admin login
 /// answers HTTP 200 and «not logged in», which looks like a wrong password.
@@ -20,11 +20,18 @@ pub const BROWSER_UA: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Ap
 const CLIENT_HINT: &str = "\"Chromium\";v=\"147\", \"Google Chrome\";v=\"147\", \"Not.A/Brand\";v=\"99\"";
 const MAX_REDIRECTS: usize = 6;
 const CONNECT_RETRIES: u64 = 2;
+/// The store limits the requests of one address, about a hundred in half a minute. It asks to
+/// wait for a minute, but lets requests in after some seconds. So one request waits step by step.
+const BUSY_WAITS: [u64; 6] = [1, 2, 4, 8, 15, 15];
+/// A store that asks for more seconds than this has another limit, and these waits do not help.
+const USUAL_WAIT: u64 = 90;
 
 #[derive(Clone)]
 pub struct Http {
     client: reqwest::Client,
     base: Arc<str>,
+    /// The store is busy until then. All requests to it wait, not only the one that heard it.
+    busy_until: Arc<Mutex<Option<Instant>>>,
 }
 
 pub struct Req {
@@ -159,7 +166,7 @@ pub fn client(timeout: Duration) -> Result<reqwest::Client> {
 
 impl Http {
     pub fn new(client: reqwest::Client, base: &str) -> Self {
-        Self { client, base: base.trim_end_matches('/').into() }
+        Self { client, base: base.trim_end_matches('/').into(), busy_until: Arc::default() }
     }
 
     pub fn base(&self) -> &str {
@@ -205,6 +212,9 @@ impl Http {
                 headers.insert("cookie", value);
             }
             let res = self.attempt(&method, &url, headers, body.as_deref()).await.map_err(|e| self.network(&req.path, &e))?;
+            if is_busy(&res) {
+                return Err(self.too_many(&req.path, res.headers()));
+            }
             let status = res.status().as_u16();
             let headers = res.headers().clone();
             if own_host && let Some(j) = jar.as_mut() {
@@ -227,11 +237,13 @@ impl Http {
         Err(Error::new(Kind::UnexpectedPage, format!("{} redirects more than {MAX_REDIRECTS} times", req.path)))
     }
 
-    /// Repeats only when there was no connection: then the store saw nothing, and a
-    /// second attempt cannot double a write.
+    /// Repeats only when the store did nothing: there was no connection, or its front door
+    /// said «too many requests». So a second attempt cannot double a write.
     async fn attempt(&self, method: &Method, url: &str, headers: HeaderMap, body: Option<&[u8]>) -> reqwest::Result<reqwest::Response> {
         let mut tries = 0;
+        let mut waits = BUSY_WAITS.into_iter();
         loop {
+            self.calm().await;
             let mut out = self.client.request(method.clone(), url).headers(headers.clone());
             if let Some(b) = body {
                 out = out.body(b.to_vec());
@@ -241,9 +253,40 @@ impl Http {
                     tries += 1;
                     tokio::time::sleep(Duration::from_millis(250 * tries)).await;
                 }
+                Ok(r) if is_busy(&r) => {
+                    let asked = asked_wait(r.headers()).unwrap_or(USUAL_WAIT);
+                    match waits.next() {
+                        Some(wait) if asked <= USUAL_WAIT => self.busy_for(Duration::from_secs(wait.min(asked))),
+                        _ => return Ok(r),
+                    }
+                }
                 other => return other,
             }
         }
+    }
+
+    fn busy_for(&self, wait: Duration) {
+        let until = Instant::now() + wait;
+        let mut now = self.busy_until.lock().unwrap_or_else(|e| e.into_inner());
+        *now = Some(now.map_or(until, |t| t.max(until)));
+    }
+
+    /// Waits while the store is busy. Another request can make this time longer.
+    async fn calm(&self) {
+        loop {
+            let until = *self.busy_until.lock().unwrap_or_else(|e| e.into_inner());
+            match until.map(|t| t.saturating_duration_since(Instant::now())) {
+                Some(rest) if !rest.is_zero() => tokio::time::sleep(rest).await,
+                _ => return,
+            }
+        }
+    }
+
+    fn too_many(&self, path: &str, headers: &HeaderMap) -> Error {
+        let short = path.split('?').next().unwrap_or(path);
+        let wait = asked_wait(headers).map_or("a minute".into(), |s| format!("{s} seconds"));
+        Error::new(Kind::RateLimited, format!("{} {short}: the store gets too many requests now, so it did not do this one", self.host()))
+            .hint(format!("Wait {wait} and repeat the same call. If it happens often, set HOROSHOP_PARALLEL=3"))
     }
 
     fn is_own(&self, url: &str) -> bool {
@@ -268,6 +311,18 @@ impl Http {
     }
 }
 
+/// «Too many requests» from the front door of the store. The public API says the same about
+/// its limit per hour, but in JSON: a short wait does not help there.
+fn is_busy(r: &reqwest::Response) -> bool {
+    let is_json = r.headers().get("content-type").and_then(|v| v.to_str().ok()).is_some_and(|t| t.contains("json"));
+    r.status().as_u16() == 429 && !is_json
+}
+
+/// How many seconds the store asks to wait.
+fn asked_wait(headers: &HeaderMap) -> Option<u64> {
+    headers.get("retry-after")?.to_str().ok()?.trim().parse().ok()
+}
+
 /// Resolves a `Location` header against the address that sent it.
 fn resolve(from: &str, to: &str) -> String {
     if to.starts_with("http://") || to.starts_with("https://") {
@@ -289,6 +344,7 @@ fn resolve(from: &str, to: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
     #[test]
     fn location_is_resolved_like_a_browser_does() {
@@ -298,6 +354,63 @@ mod tests {
         assert_eq!(resolve(from, "https://cdn.ua/a"), "https://cdn.ua/a");
         assert_eq!(resolve(from, "//cdn.ua/a"), "https://cdn.ua/a");
         assert_eq!(resolve("https://shop.ua", "/a"), "https://shop.ua/a");
+    }
+
+    /// A store that gives these answers in turn, one for each connection. It counts them.
+    async fn store(answers: Vec<&'static str>) -> (Http, Arc<Mutex<Vec<String>>>) {
+        let door = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let http = Http::new(client(Duration::from_secs(5)).unwrap(), &format!("http://{}", door.local_addr().unwrap()));
+        let seen: Arc<Mutex<Vec<String>>> = Arc::default();
+        let log = seen.clone();
+        tokio::spawn(async move {
+            for a in answers {
+                let (mut s, _) = door.accept().await.unwrap();
+                let mut buf = vec![0; 4096];
+                let n = s.read(&mut buf).await.unwrap();
+                log.lock().unwrap().push(String::from_utf8_lossy(&buf[..n]).lines().next().unwrap_or("").to_string());
+                s.write_all(format!("HTTP/1.1 {a}").as_bytes()).await.unwrap();
+            }
+        });
+        (http, seen)
+    }
+
+    const BUSY: &str = "429 Too Many Requests\r\ncontent-type: text/html\r\nretry-after: 0\r\nconnection: close\r\ncontent-length: 0\r\n\r\n";
+    const FINE: &str = "200 OK\r\nconnection: close\r\ncontent-length: 2\r\n\r\nok";
+
+    #[tokio::test]
+    async fn a_busy_store_gets_the_same_request_again() {
+        let (http, seen) = store(vec![BUSY, BUSY, FINE]).await;
+        let r = http.send(&Req::post_json("/save", &serde_json::json!({ "a": 1 })), None).await.unwrap();
+        assert_eq!((r.status, r.text().as_ref()), (200, "ok"));
+        assert_eq!(*seen.lock().unwrap(), ["POST /save HTTP/1.1"; 3]);
+    }
+
+    #[tokio::test]
+    async fn a_store_that_stays_busy_is_an_error_that_a_model_can_repeat() {
+        let long = "429 Too Many Requests\r\ncontent-type: text/html\r\nretry-after: 900\r\nconnection: close\r\ncontent-length: 0\r\n\r\n";
+        for (answers, asked) in [(vec![long], 1), (vec![BUSY; 7], 7)] {
+            let (http, seen) = store(answers).await;
+            let e = http.send(&Req::get("/orders?page=2"), None).await.unwrap_err();
+            assert!(e.kind == Kind::RateLimited && e.kind.retry() && e.message.contains("/orders:"), "{e}");
+            assert_eq!(seen.lock().unwrap().len(), asked);
+        }
+    }
+
+    #[tokio::test]
+    async fn the_limit_per_hour_of_the_api_is_told_at_once() {
+        let (http, seen) = store(vec!["429 Too Many Requests\r\ncontent-type: application/json\r\nconnection: close\r\ncontent-length: 2\r\n\r\n{}"]).await;
+        let r = http.send(&Req::get("/api/orders/get/"), None).await.unwrap();
+        assert_eq!((r.status, seen.lock().unwrap().len()), (429, 1));
+    }
+
+    #[tokio::test]
+    async fn one_busy_answer_stops_all_requests() {
+        let (http, _) = store(vec![FINE]).await;
+        http.busy_for(Duration::from_millis(150));
+        http.busy_for(Duration::from_millis(1));
+        let start = Instant::now();
+        http.clone().send(&Req::get("/"), None).await.unwrap();
+        assert!(start.elapsed() >= Duration::from_millis(150), "a shorter wait does not end a longer one");
     }
 
     #[test]
