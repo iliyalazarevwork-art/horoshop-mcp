@@ -13,7 +13,10 @@ while read -r line; do
   cli="${line%% *}"
   echo "::group::$line"
   sh -c "${line//\/full\/path\/horoshop-mcp/$program}" < /dev/null
-  list="$(timeout 90 "$cli" mcp list < /dev/null 2>&1)"
+  show="mcp list"
+  [ "$cli" = cline ] && show="config mcp"
+  # shellcheck disable=SC2086 -- two words
+  list="$(timeout 90 "$cli" $show < /dev/null 2>&1)"
   echo "$list"
   echo "::endgroup::"
   if grep -q horoshop <<< "$list"; then echo "✅ $cli"; else echo "❌ $cli" && bad=1; fi

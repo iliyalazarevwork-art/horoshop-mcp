@@ -67,12 +67,14 @@ claude mcp add --scope user horoshop -- /full/path/horoshop-mcp
 codex mcp add horoshop -- /full/path/horoshop-mcp --tools compact
 gemini mcp add --scope user horoshop /full/path/horoshop-mcp -- --tools compact
 qwen mcp add --scope user horoshop /full/path/horoshop-mcp -- --tools compact
-opencode mcp add horoshop --global -- /full/path/horoshop-mcp --tools compact
+opencode mcp add horoshop -- /full/path/horoshop-mcp --tools compact
 cline mcp add horoshop --yes -- /full/path/horoshop-mcp --tools compact
 copilot mcp add horoshop -- /full/path/horoshop-mcp --tools compact
 ```
 
 Це, у тому самому порядку: [Claude Code](https://code.claude.com/docs/en/mcp), [Codex](https://developers.openai.com/codex/mcp), [Gemini CLI](https://github.com/google-gemini/gemini-cli/blob/main/docs/tools/mcp-server.md), [Qwen Code](https://github.com/QwenLM/qwen-code/blob/main/docs/users/features/mcp.md), [OpenCode](https://opencode.ai/docs/mcp-servers), [Cline CLI](https://docs.cline.bot/mcp/mcp-overview), [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers).
+
+OpenCode 2 додає сервер лише до поточного проєкту. Для всіх проєктів поставте `--global` перед `--`.
 
 ## Програми з файлом JSON
 
