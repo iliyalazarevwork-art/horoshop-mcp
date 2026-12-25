@@ -14,7 +14,7 @@ pub const OPS: &[Op] = &[op!(Write "horoshop_admin_checkout_option_set", "Turn a
     "Shows or hides one way to pay or to deliver at the checkout, and changes its name. The ids: horoshop_payment_export and horoshop_delivery_export.",
     "спосіб оплати способ оплаты доставка доставки увімкнути включить вимкнути отключить нова пошта самовивіз готівка",
     [
-        req("kind", T::Enum(&["payment", "delivery"]), ""), req("id", T::Id, ""), opt("enabled", T::Bool, "Buyers see it"),
+        req("kind", T::Enum(&["payment", "delivery"]), "What the id is"), req("id", T::Id, "From the export of the same kind"), opt("enabled", T::Bool, "Buyers see it"),
         opt("titles", T::Obj(TITLES), "Name by language"), DRY,
     ], set)];
 

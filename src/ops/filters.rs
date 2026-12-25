@@ -29,22 +29,22 @@ pub const OPS: &[Op] = &[
         ], indexed_create),
     op!(Write "horoshop_admin_indexed_filter_update", "Change an indexed filter",
         "Changes title, category, filters or the switch of an indexed filter.", "змінити індексацію фільтрів изменить индексацию фильтров",
-        [req("id", T::Id, ""), opt("title", T::Str, ""), opt("page", T::Id, ""), opt("filters", T::List(&T::Id), ""), opt("enabled", T::Bool, ""), DRY],
+        [req("id", T::Id, "Record id"), opt("title", T::Str, ""), opt("page", T::Id, "Category id or path"), opt("filters", T::List(&T::Id), "The full new list: names or ids of filters"), opt("enabled", T::Bool, ""), DRY],
         indexed_update),
     op!(Write "horoshop_admin_filter_preset_create", "Create a filter page",
         "A page of a category with one filter on, with own address, title and SEO texts. params like «color=8»: the number of the filter value, not the product color id.",
         "сторінка фільтра seo пресет посадкова страница фильтра посадочная",
         [
-            req("page", T::Id, "Category id or path"), req("params", T::Str, "color=8"), req("slug", T::Str, ""), req("title", T::Obj(NAME), "ua is required"),
+            req("page", T::Id, "Category id or path"), req("params", T::Str, "The filter as in the address, e.g. color=8"), req("slug", T::Str, "Address of the new page"), req("title", T::Obj(NAME), "ua is required"),
             opt("seo", T::Obj(BY_LANG), ""), opt("enabled", T::Bool, ""), opt("sortorder", T::Int, ""),
             opt("aliasParent", T::Id, "Id of the address node, when the automatic one is wrong"), DRY,
         ], preset_create),
     op!(Write "horoshop_admin_filter_preset_update", "Change a filter page",
         "Changes only the given fields of a filter preset. append/prepend add to the stored SEO texts.", "змінити пресет фільтра изменить страницу фильтра",
         [
-            req("id", T::Id, ""), opt("page", T::Id, ""), opt("params", T::Str, ""), opt("slug", T::Str, ""), opt("title", T::Obj(NAME), ""),
+            req("id", T::Id, "Preset id"), opt("page", T::Id, "Category id or path"), opt("params", T::Str, "The filter as in the address, e.g. color=8"), opt("slug", T::Str, "New address"), opt("title", T::Obj(NAME), ""),
             opt("seo", T::Obj(BY_LANG), ""), opt("append", T::Obj(BY_LANG), "Added after the stored text"), opt("prepend", T::Obj(BY_LANG), "Added before it"),
-            texts::VERBOSE, texts::APPEND_LOSS, opt("enabled", T::Bool, ""), opt("sortorder", T::Int, ""), opt("aliasParent", T::Id, ""), DRY,
+            texts::VERBOSE, texts::APPEND_LOSS, opt("enabled", T::Bool, ""), opt("sortorder", T::Int, ""), opt("aliasParent", T::Id, "Id of the address node, when the automatic one is wrong"), DRY,
         ], preset_update),
 ];
 

@@ -24,8 +24,8 @@ pub const SOURCE: &[crate::schema::Param] = &[
     opt("path", T::Str, "Absolute path of a local file"),
     opt("url", T::Str, "An https address or a data: URI"),
     opt("base64", T::Str, "The bytes"),
-    opt("filename", T::Str, ""),
-    opt("contentType", T::Str, ""),
+    opt("filename", T::Str, "Default: from the path or the address"),
+    opt("contentType", T::Str, "Default: from the bytes"),
 ];
 
 const TARGETS: &[&str] = &[
@@ -66,8 +66,8 @@ pub const OPS: &[Op] = &[op!(Write "horoshop_admin_upload_image", "Upload a pict
         opt("path", T::Str, "Absolute path of a local file"),
         opt("url", T::Str, "An https address or a data: URI"),
         opt("base64", T::Str, "The bytes"),
-        opt("filename", T::Str, ""),
-        opt("contentType", T::Str, ""),
+        opt("filename", T::Str, "Default: from the path or the address"),
+        opt("contentType", T::Str, "Default: from the bytes"),
         opt("remove", T::Bool, "Delete instead of upload"),
         DRY,
     ],

@@ -8,6 +8,7 @@ use crate::admin::orders::{self, Cancelled, Card, HANDLER, Order};
 use crate::error::{Result, bad_args, needs_confirm, not_found};
 use crate::op;
 use crate::schema::{Args, DRY, Param, T, lang_index, opt, req};
+use crate::time::{is_day, today};
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
 
@@ -41,7 +42,7 @@ pub const OPS: &[Op] = &[
             req("adminId", T::Id, "Record id of the panel, from horoshop_admin_order_resolve"), opt("name", T::Str, "Recipient"), opt("phone", T::Str, ""), 
             opt("email", T::Str, ""),
             opt("city", T::Str, ""), opt("cityId", T::Id, "City id of the platform"), opt("address", T::Str, "Only for a delivery with an address field"),
-            opt("managerComment", T::Str, ""), opt("payed", T::Bool, ""), DRY,
+            opt("managerComment", T::Str, ""), opt("payed", T::Bool, "The payment mark"), DRY,
         ], update),
     op!(Destructive "horoshop_admin_order_status_change", "Change the status of an order in the panel",
         "The only way to cancel and return the goods to stock. Status 4 is final: it needs returnStock and confirm:true.",
@@ -56,7 +57,7 @@ pub const OPS: &[Op] = &[
     op!(Read "horoshop_admin_order_print_url", "Address to print a waybill",
         "The address of the panel that prints an existing Nova Poshta waybill. Open it in a browser with an admin login. It creates no waybill.",
         "друк накладної печать накладной маркування маркировка ттн",
-        [req("adminIds", T::List(&T::Id), "Record ids of the panel, not order numbers"), req("format", T::Enum(&["marking", "marking100x100", "html"]), "")], print_url),
+        [req("adminIds", T::List(&T::Id), "Record ids of the panel, not order numbers"), req("format", T::Enum(&["marking", "marking100x100", "html"]), "marking and marking100x100: labels for the parcel. html: the waybill")], print_url),
     op!(Write "horoshop_admin_order_status_set", "Create or change an order status",
         "The names and flags of the order statuses. Without id it creates a status. The list: horoshop_orders_get_statuses.",
         "назва статусу название статуса створити статус",
@@ -64,9 +65,15 @@ pub const OPS: &[Op] = &[
             opt("id", T::Id, "Status id. Omit to create"), opt("titles", T::Obj(TITLES), "Title by language. A new status needs ua"),
             opt("successful", T::Bool, "Counts as a sale"), opt("inReports", T::Bool, "Counts in reports"), opt("sortOrder", T::Int, ""), DRY,
         ], status_set),
-    op!(Read "horoshop_admin_reports_dashboard", "Analytics of the store",
-        "Orders, money, conversion and top products of the current and the previous period, by day. The period is fixed. For other dates use horoshop_orders_get.",
-        "аналітика аналитика звіт отчет продажі продажи конверсія конверсия середній чек", [], dashboard),
+    op!(Read "horoshop_admin_reports_dashboard", "Sales analytics",
+        "Orders, money, average check, conversion and top products for any period in one fast request: much faster than reading the orders. Without dates: this week and the week before. Steps without events are left out.",
+        "аналітика аналитика звіт отчет продажі продажи конверсія конверсия середній чек виручка выручка топ товарів скільки продав сколько продал",
+        [
+            opt("from", T::Str, "YYYY-MM-DD"), opt("to", T::Str, "YYYY-MM-DD. Default: today"),
+            opt("compareFrom", T::Str, "Start of a second period to compare with"), opt("compareTo", T::Str, "Its end"),
+            opt("by", T::Enum(&["hour", "day", "week", "month"]), "Step of the rows: hour is for one day, month for several months. Default: by the length of the period"),
+            opt("top", T::Int, "Number of top products. Default 10"),
+        ], dashboard),
 ];
 
 /// The order as the public API knows it. None when the API does not answer.
@@ -536,56 +543,128 @@ async fn status_set(c: &Ctx, a: &Args) -> Result<Value> {
     }
 }
 
-/// One period of the dashboard. `reports` is `[{name, metrics, data, filters}]`.
-fn period(reports: &Value) -> Value {
-    let report = |name: &str| reports.as_array().into_iter().flatten().find(|r| r["name"] == name);
+/// The reports of one period, short. `reports` is `[{name, metrics, data, filters}]`.
+fn period(reports: &[&Value], top: usize) -> Value {
+    let report = |name: &str| reports.iter().find(|r| r["name"] == name);
     let metrics = |name: &str| -> Value {
         let map = report(name).and_then(|r| r["metrics"].as_object());
         Value::Object(map.into_iter().flatten().map(|(k, m)| (k.clone(), m["value"].clone())).collect())
     };
-    let rows = |name: &str, keys: &[&str], most: usize| -> Vec<Value> {
-        let data = report(name).and_then(|r| r["data"].as_array());
-        let one = |row: &Value| -> Value {
-            let mut m: Map<String, Value> = keys.iter().filter_map(|k| Some((k.to_string(), row.get(*k)?.clone()))).collect();
-            if let Some(day) = row["fromDate"].as_str().and_then(|d| d.get(..10)) {
-                m.insert("date".into(), json!(day));
+    let rows = |name: &str| report(name).and_then(|r| r["data"].as_array()).into_iter().flatten();
+    let take = |row: &Value, keys: &[&str]| -> Map<String, Value> { keys.iter().filter_map(|k| Some((k.to_string(), row.get(*k)?.clone()))).collect() };
+    let steps = |name: &str, keys: &[&str]| -> Vec<Value> {
+        let one = |row: &Value| {
+            let mut m = take(row, keys);
+            if m.values().all(|v| v.as_f64() == Some(0.0)) {
+                return None;
             }
-            Value::Object(m)
+            // An hour is a part of a day, all other steps start with a day.
+            let day = row["fromDate"].as_str().map(|d| d.strip_suffix(" 00:00:00").unwrap_or(d));
+            m.insert("from".into(), json!(day));
+            Some(Value::Object(m))
         };
-        data.into_iter().flatten().take(most).map(one).collect()
+        rows(name).filter_map(one).collect()
+    };
+    let products = |name: &str| -> Vec<Value> {
+        // A period without sales has one empty row.
+        rows(name).filter(|r| r["article"] != "").take(top).map(|r| Value::Object(take(r, &["article", "title", "ordersQuantity", "productQuantity", "quantity", "sum"]))).collect()
     };
     let range = report("orders").map(|r| r["filters"]["dateRange"]["condition"].clone()).unwrap_or_default();
     let day = |k: &str| range[k].as_str().and_then(|d| d.get(..10)).map(String::from);
-    let product = |name: &str| -> Vec<Value> {
-        let mut list = rows(name, &["article", "title", "ordersQuantity", "productQuantity", "quantity", "sum"], TOP);
-        for row in &mut list {
-            row.as_object_mut().map(|m| m.remove("date"));
-        }
-        list
-    };
     json!({
         "from": day("from"), "to": day("to"),
         "orders": metrics("orders"),
         "conversion": metrics("conversion"),
-        "topProducts": product("topProducts"),
-        "topFavorites": product("topFavorites"),
-        "ordersDaily": rows("orders", &["quantity", "sum", "averageCheck"], usize::MAX),
-        "conversionDaily": rows("conversion", &["visitors", "created", "started", "completed", "delivered"], usize::MAX),
+        "topProducts": products("topProducts"),
+        "topFavorites": products("topFavorites"),
+        "step": report("orders").map(|r| r["detailing"]["name"].clone()),
+        "ordersRows": steps("orders", &["quantity", "sum", "averageCheck"]),
+        "conversionRows": steps("conversion", &["visitors", "created", "started", "completed", "delivered"]),
     })
 }
 
-async fn dashboard(c: &Ctx, _: &Args) -> Result<Value> {
-    let data = c.admin().get_json("/reports/dashboard/data").await?.done("Analytics of this store")?.response["data"].take();
-    if !data["masterReports"].is_array() {
-        return Err(not_found("This store has no analytics dashboard"));
+const REPORTS: [(&str, Option<&str>); 4] = [("orders", None), ("conversion", None), ("topProducts", Some("sum")), ("topFavorites", Some("quantity"))];
+
+/// The question of the panel for one period: each report with its filter, order and step.
+fn questions(from: &str, to: &str, step: Option<&str>) -> Value {
+    let range = json!({ "type": "dateRange", "fieldName": "fromDate", "condition": { "from": format!("{from} 00:00:00"), "to": format!("{to} 23:59:59") } });
+    let one = |(name, sort): (&str, Option<&str>)| {
+        let sorter = sort.map(|s| json!({ "sorterBy": s, "order": "DESC" }));
+        // A list of products has no steps.
+        let step = if sort.is_some() { None } else { step };
+        (name.to_string(), json!({ "reportName": name, "filters": { "dateRange": range }, "sorter": sorter, "detailing": step }))
+    };
+    Value::Object(REPORTS.into_iter().map(one).collect())
+}
+
+fn days(from: &str, to: &str) -> Result<()> {
+    if let Some(bad) = [from, to].into_iter().find(|d| !is_day(d)) {
+        return Err(bad_args(format!("«{bad}» is not a day like 2026-01-31")));
     }
-    Ok(json!({
-        "currency": data["reportsMetadata"]["currency"]["abbr"].as_str().map(str::trim),
-        "updatedAt": data["reportsMetadata"]["actualDateOfReports"],
-        "collectedSince": data["startedReportingDate"],
-        "current": period(&data["masterReports"]),
-        "previous": period(&data["comparisonReports"]),
-    }))
+    if from > to {
+        return Err(bad_args(format!("The period starts on {from} and ends before it, on {to}")));
+    }
+    Ok(())
+}
+
+async fn dashboard(c: &Ctx, a: &Args) -> Result<Value> {
+    let top = a.int("top").map_or(TOP, |n| n.clamp(1, 100) as usize);
+    let Some(from) = a.str("from") else {
+        if ["to", "by", "compareFrom", "compareTo"].iter().any(|k| a.has(k)) {
+            return Err(bad_args("Give `from` too"));
+        }
+        return this_week(c, top).await;
+    };
+    let today = today();
+    let to = a.str("to").unwrap_or(&today);
+    days(from, to)?;
+    let step = a.str("by").map(|b| match b {
+        "hour" => "hourly",
+        "day" => "daily",
+        "week" => "weekly",
+        _ => "monthly",
+    });
+    let compare = match (a.str("compareFrom"), a.str("compareTo")) {
+        (Some(f), Some(t)) => {
+            days(f, t)?;
+            questions(f, t, step)
+        }
+        (None, None) => json!({}),
+        _ => return Err(bad_args("Give compareFrom and compareTo together")),
+    };
+    let body = json!({ "masterRawConfigs": questions(from, to, step), "comparisonRawConfigs": compare });
+    let r = c.admin().post_json("/reports/create-reports", &body).await?.done("Analytics of this store")?.response;
+    let list = |v: &'static str| -> Vec<&Value> { r[v].as_object().into_iter().flat_map(|m| m.values()).collect() };
+    let now = list("reports");
+    if now.is_empty() {
+        return Err(not_found("This store has no analytics. It can be a matter of the tariff"));
+    }
+    let mut out = period(&now, top);
+    let before = list("comparisonReports");
+    if !before.is_empty() {
+        out["compare"] = period(&before, top);
+    }
+    if let (Some(want), Some(got)) = (step, out["step"].as_str())
+        && want != got
+    {
+        out["warning"] = json!(format!("The panel does not give {want} rows for this period. These rows are {got}"));
+    }
+    Ok(out)
+}
+
+/// The first page of the analytics as the panel shows it: two weeks.
+async fn this_week(c: &Ctx, top: usize) -> Result<Value> {
+    let data = c.admin().get_json("/reports/dashboard/data").await?.done("Analytics of this store")?.response["data"].take();
+    let list = |k: &str| data[k].as_array().map(|l| l.iter().collect::<Vec<_>>());
+    let Some(now) = list("masterReports") else {
+        return Err(not_found("This store has no analytics. It can be a matter of the tariff"));
+    };
+    let mut out = period(&now, top);
+    out["compare"] = period(&list("comparisonReports").unwrap_or_default(), top);
+    out["currency"] = json!(data["reportsMetadata"]["currency"]["abbr"].as_str().map(str::trim));
+    out["updatedAt"] = data["reportsMetadata"]["actualDateOfReports"].clone();
+    out["collectedSince"] = data["startedReportingDate"].clone();
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -628,14 +707,25 @@ mod tests {
     }
 
     #[test]
-    fn a_period_of_the_dashboard_is_short_and_by_day() {
-        let v = period(&json!([
-            {"name":"orders","metrics":{"totalSum":{"value":10}},"filters":{"dateRange":{"condition":{"from":"2026-01-05 00:00:00","to":"2026-01-11 23:59:59"}}},
-             "data":[{"fromDate":"2026-01-05 00:00:00","sum":10,"quantity":1,"averageCheck":10}]},
-            {"name":"topProducts","metrics":[],"data":[{"fromDate":"2026-01-05 00:00:00","article":"A","title":"T","sum":10,"image":"/x.jpg"}]},
-        ]));
-        assert_eq!((&v["from"], &v["orders"]["totalSum"]), (&json!("2026-01-05"), &json!(10)));
-        assert_eq!(v["ordersDaily"][0], json!({"date":"2026-01-05","sum":10,"quantity":1,"averageCheck":10}));
+    fn a_period_is_short_and_has_only_the_steps_with_events() {
+        let (orders, top) = (
+            json!({"name":"orders","metrics":{"totalSum":{"value":10}},"filters":{"dateRange":{"condition":{"from":"2026-01-05 00:00:00","to":"2026-01-11 23:59:59"}}},
+             "detailing":{"name":"daily"},
+             "data":[{"fromDate":"2026-01-05 00:00:00","sum":10,"quantity":1,"averageCheck":10},{"fromDate":"2026-01-06 00:00:00","sum":0,"quantity":0,"averageCheck":0}]}),
+            json!({"name":"topProducts","metrics":[],"data":[{"fromDate":"2026-01-05 00:00:00","article":"A","title":"T","sum":10,"image":"/x.jpg"},{"article":"B"}]}),
+        );
+        let v = period(&[&orders, &top], 1);
+        assert_eq!((&v["from"], &v["to"], &v["orders"]["totalSum"], &v["step"]), (&json!("2026-01-05"), &json!("2026-01-11"), &json!(10), &json!("daily")));
+        assert_eq!(v["ordersRows"], json!([{"quantity":1,"sum":10,"averageCheck":10,"from":"2026-01-05"}]));
         assert_eq!(v["topProducts"], json!([{"article":"A","title":"T","sum":10}]));
+    }
+
+    #[test]
+    fn a_period_has_two_real_days_in_order() {
+        assert!(days("2026-01-01", "2026-01-01").is_ok());
+        assert!(days("2026-02-01", "2026-01-31").is_err() && days("2026-02-30", "2026-03-01").is_err());
+        let q = questions("2026-01-01", "2026-01-31", Some("weekly"));
+        assert_eq!(q["orders"]["filters"]["dateRange"]["condition"], json!({"from":"2026-01-01 00:00:00","to":"2026-01-31 23:59:59"}));
+        assert_eq!((&q["orders"]["detailing"], &q["topProducts"]["detailing"]), (&json!("weekly"), &Value::Null));
     }
 }

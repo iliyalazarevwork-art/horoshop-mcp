@@ -53,7 +53,7 @@ pub const OPS: &[Op] = &[
     op!(Destructive "horoshop_admin_record_delete", "Delete records", "Deletes records forever. Check the plan: it shows what goes away.",
         "видалити запис удалить запись товар бренд купон сторінку",
         [
-            req("entity", T::Id, ENTITY), req("ids", T::List(&T::Id), "Record ids"), opt("parent", T::Id, ""),
+            req("entity", T::Id, ENTITY), req("ids", T::List(&T::Id), "Record ids"), opt("parent", T::Id, "Page id, when the records are in a tree. Found by itself for pages and articles"),
             opt("withModifications", T::Bool, "Products: delete their variants too"), DRY,
         ], record_delete),
 ];

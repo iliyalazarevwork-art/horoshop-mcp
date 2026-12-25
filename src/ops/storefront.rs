@@ -29,7 +29,7 @@ pub const OPS: &[Op] = &[
         "Removes one line of the test cart at once.", "видалити з кошика удалить из корзины очистити кошик очистить корзину", [HASH], cart_remove),
     op!(Write "horoshop_cart_apply_coupon", "Try a coupon in the test cart",
         "Applies a coupon code to the test cart at once and says whether it works and why not.", "купон промокод перевірити купон проверить купон",
-        [req("code", T::Str, "")], cart_coupon),
+        [req("code", T::Str, "Coupon or gift card")], cart_coupon),
     op!(Read "horoshop_checkout_inspect", "What the checkout offers",
         "Delivery and payment options and the form fields that a buyer sees for the test cart. An empty cart has no checkout.",
         "оформлення замовлення оформление заказа способи доставки оплати способы", [], checkout),

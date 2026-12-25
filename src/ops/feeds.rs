@@ -30,7 +30,7 @@ pub const OPS: &[Op] = &[
         "Switches one feed on or off, or changes the secret part of its address. A new alias breaks the link that the marketplace has.",
         "увімкнути вимкнути включить выключить фід фид посилання алиас",
         [
-            req("feed", T::Id, FEED), opt("enabled", T::Bool, ""), opt("alias", T::Str, "4 or more of A-Z a-z 0-9 . _ -"),
+            req("feed", T::Id, FEED), opt("enabled", T::Bool, "The file is open by its address"), opt("alias", T::Str, "4 or more of A-Z a-z 0-9 . _ -"),
             opt("confirm", T::Bool, "Needed to change an alias"), DRY,
         ], set),
     // Generation changes no data of the store, so the dry run is off by default here.
@@ -46,7 +46,7 @@ pub const OPS: &[Op] = &[
         "Maps a value of the store to a value of the feed, removes a mapping, or sets the two switches of the feed.",
         "параметри наявність стан відповідність налаштувати фід фид маппинг",
         [
-            req("feed", T::Id, FEED), req("action", T::Enum(&["map", "unmap", "flags"]), ""),
+            req("feed", T::Id, FEED), req("action", T::Enum(&["map", "unmap", "flags"]), "map and unmap work with values, flags sets the switches"),
             opt("parameter", T::Id, "map, unmap: id of the feed value, from params_get"), opt("localValueId", T::Int, "Id of the value of the store"),
             opt("marketplaceValue", T::Str, "Instead of parameter: the value of the feed"),
             opt("multipleLang", T::Bool, "flags"), opt("useSharedPhotosGallery", T::Bool, "flags"), DRY,

@@ -21,9 +21,9 @@ fn day_of(days: i64) -> String {
     format!("{year:04}-{month:02}-{day:02}")
 }
 
-/// Today in UTC.
+/// Today in Ukraine. In summer the day changes here one hour late.
 pub fn today() -> String {
-    day_of((now() / 86_400) as i64)
+    day_of(((now() + 2 * 3_600) / 86_400) as i64)
 }
 
 /// `YYYY-MM-DD` with a month and a day that exist.

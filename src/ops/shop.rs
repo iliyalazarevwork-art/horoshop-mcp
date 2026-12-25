@@ -48,7 +48,7 @@ pub mod hooks {
         op!(Write "horoshop_hooks_subscribe", "Subscribe to an event", "The store sends each event to your address. Up to 5 addresses for one event. Delivery takes about 5 minutes. Needs the plan Pro or higher.",
             "вебхук підписатися подписаться подія событие",
             [
-                req("event", T::Enum(&["order_created", "order_paid", "order_update", "user_signup", "user_update", "request_call_me", "comments_created"]), ""),
+                req("event", T::Enum(&["order_created", "order_paid", "order_update", "user_signup", "user_update", "request_call_me", "comments_created"]), "What the store tells about"),
                 req("target_url", T::Str, "Your https address"), DRY,
             ], subscribe),
         op!(Write "horoshop_hooks_unsubscribe", "Remove a webhook", "Removes one webhook. The list of webhooks: horoshop_admin_list with entity webhook_subscribers.",

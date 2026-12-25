@@ -23,7 +23,7 @@ const TO: Param = opt("to", T::Str, "Address of the page it leads to");
 const HANDLER: Param = opt("handler", T::Id, "Instead of `to`, with record: pages (also categories), products, blog, brands, filter_presets");
 const RECORD: Param = opt("record", T::Id, "Id of the page, product…");
 const FORCE: Param = opt("force", T::Bool, "true: write in spite of a conflict");
-const PAIR: &[Param] = &[req("from", T::Str, ""), opt("to", T::Str, ""), opt("handler", T::Id, ""), opt("record", T::Id, "")];
+const PAIR: &[Param] = &[req("from", T::Str, "The old address"), TO, HANDLER, RECORD];
 
 pub const OPS: &[Op] = &[
     op!(Read "horoshop_admin_redirect_list", "List redirects",
@@ -46,7 +46,7 @@ pub const OPS: &[Op] = &[
         "Creates redirects from a list or a file, for example after a move from another platform. The dry run names every conflict. A conflict stops the whole call unless skipConflicts or force.",
         "масово редіректи массово редиректы переїзд перенос магазину csv",
         [
-            opt("redirects", T::List(&T::Obj(PAIR)), ""), opt("csvFile", T::Str, "Absolute path: old,new in each line; comma, semicolon or tab"),
+            opt("redirects", T::List(&T::Obj(PAIR)), "The pairs"), opt("csvFile", T::Str, "Absolute path: old,new in each line; comma, semicolon or tab"),
             opt("payloadFile", T::Str, "Absolute path of JSON {\"redirects\":[…]}"),
             opt("skipConflicts", T::Bool, "Create the clean ones, skip the rest"), FORCE, DRY,
         ], bulk),
@@ -54,11 +54,11 @@ pub const OPS: &[Op] = &[
         "The generator of the panel for whole sections: type 2 makes /page → /page/ (the usual one, without it /page gives 404), type 1 the other way. It can give existing redirects a new id. The answer shows the difference.",
         "слеш слэш генератор редіректів редиректов",
         [
-            req("handlers", T::List(&T::Id), "pages, products, blog, brands, filter_presets, files"), req("type", T::IntEnum(&[1, 2]), ""),
+            req("handlers", T::List(&T::Id), "pages, products, blog, brands, filter_presets, files"), req("type", T::IntEnum(&[1, 2]), "2: /page → /page/. 1: /page/ → /page"),
             opt("keepEmpty", T::Bool, "Keep the rows with an empty address that it leaves"), DRY,
         ], slashes),
     op!(Destructive "horoshop_admin_redirect_delete", "Delete redirects", "The old addresses give 404 after that.",
-        "видалити редірект удалить редирект", [opt("id", T::Id, ""), opt("ids", T::List(&T::Id), ""), DRY], delete),
+        "видалити редірект удалить редирект", [opt("id", T::Id, "Redirect id"), opt("ids", T::List(&T::Id), "Several ids"), DRY], delete),
 ];
 
 fn section(name: &str) -> Result<String> {

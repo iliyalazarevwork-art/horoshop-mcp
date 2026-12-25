@@ -27,7 +27,7 @@ pub const OPS: &[Op] = &[op!(Write "horoshop_admin_banner_create", "Add a banner
         req("title", T::Str, "Name in the panel"),
         opt("path", T::Str, "Absolute path of the picture"), opt("url", T::Str, "Or an https address of it"), opt("base64", T::Str, "Or its bytes"),
         opt("page", T::Id, "Page id or path. Default 1 (home). Empty: all pages"), opt("lang", T::Int, "Language id of the picture. Default: the main one"),
-        opt("alt", T::Str, ""), opt("imageTitle", T::Str, ""), opt("borderColor", T::Str, "#rrggbb"), opt("link", T::Str, "Where a click goes"),
+        opt("alt", T::Str, "Text of the picture"), opt("imageTitle", T::Str, "Hint over the picture"), opt("borderColor", T::Str, "#rrggbb"), opt("link", T::Str, "Where a click goes"),
         opt("enabled", T::Bool, "Default true"), opt("allowInvisibleSection", T::Bool, "true: also a place that no page shows"),
         opt("filename", T::Str, ""), opt("contentType", T::Str, ""), DRY,
     ],

@@ -46,10 +46,10 @@ const SET: &[Param] = &[
     req("title", T::Any, "Text, or {ua, ru, …}"),
     req("products", T::List(&T::Str), "Articles of the products in the set, 2 or more"),
     opt("discountPercent", T::Num, "Discount from the sum of the prices"),
-    opt("initialPrice", T::Num, ""),
+    opt("initialPrice", T::Num, "The price before the discount"),
     opt("discountedPrice", T::Num, "The price instead of a percent"),
     opt("currency", T::Str, "e.g. UAH"),
-    opt("enabled", T::Bool, ""),
+    opt("enabled", T::Bool, "Buyers see it"),
     opt("sortOrder", T::Int, ""),
 ];
 
@@ -78,11 +78,11 @@ pub const OPS: &[Op] = &[
     op!(Read "horoshop_pages_export", "Categories and pages", "The tree of categories and pages: id, parent, title.", "категорії категории розділи разделы дерево сторінки страницы",
         [opt("parent", T::Int, "Only the children of this page id")], "pages/export"),
     op!(Write "horoshop_product_set_import", "Create or change product sets", "Creates sets «bought together» or changes the ones with the same `article`.",
-        "комплекти комплекты набори наборы разом дешевше", [req("items", T::List(&T::Obj(SET)), ""), DRY], sets_import),
+        "комплекти комплекты набори наборы разом дешевше", [req("items", T::List(&T::Obj(SET)), "The sets"), DRY], sets_import),
     op!(Destructive "horoshop_product_set_remove", "Delete product sets", "Deletes sets by their articles. Never touches products.",
         "видалити комплект удалить набор", [req("articles", T::List(&T::Str), "Articles of the sets"), DRY], sets_remove),
     op!(Read "horoshop_list_products", "Products (short form)", "The same as horoshop_catalog_export, with all parameters in one object.",
-        "товари товары список", [opt("filters", T::Obj(EXPORT), "")], list_products),
+        "товари товары список", [opt("filters", T::Obj(EXPORT), "The same as in horoshop_catalog_export")], list_products),
     op!(Read "horoshop_get_product", "One product", "One product by its article, with every field.", "один товар за артикулом по артикулу", [req("product_id", T::Str, "Article")], get_product),
 ];
 

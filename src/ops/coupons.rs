@@ -22,7 +22,7 @@ pub const OPS: &[Op] = &[op!(Write "horoshop_admin_coupons_generate", "Make coup
     "Makes discount codes in bulk. certificate: a sum of money for one use. coupon: a percent for several uses. The store invents the codes, the answer gives them. The list: horoshop_admin_list entity=coupons.",
     "купон промокод сертифікат сертификат згенерувати сгенерировать знижка скидка",
     [
-        req("kind", T::Enum(&["certificate", "coupon"]), ""), req("amount", T::Num, "Certificate: money. Coupon: percent"),
+        req("kind", T::Enum(&["certificate", "coupon"]), "certificate takes money off, coupon takes a percent off"), req("amount", T::Num, "Certificate: money. Coupon: percent"),
         req("count", T::Int, "How many codes, up to 500000"), req("validUntil", T::Str, "Last day, YYYY-MM-DD"),
         opt("usesPerCoupon", T::Int, "Only for coupon. Default 100"), DRY,
     ], generate)];

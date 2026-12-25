@@ -54,7 +54,7 @@ pub const OPS: &[Op] = &[
         ], stock_set),
     op!(Destructive "horoshop_admin_products_price_set", "Change prices of many products",
         "Prices by article: `items`, or `articles` with mode absolute|percent|amount. Over 50 products needs confirmProductCount, a change over 50 % needs confirmBigChange. Gives `rollback`.",
-        "ціна цены подорожчання знижка скидка переоцінка переоценка стара ціна",
+        "ціна товару цена товара цены подорожчання знижка скидка переоцінка переоценка стара ціна",
         [
             opt("articles", T::List(&T::Str), ARTICLES), opt("items", T::List(&T::Obj(ITEM)), "A price for each article"),
             opt("mode", T::Enum(&["absolute", "percent", "amount"]), "With articles. Default absolute"),
@@ -62,7 +62,7 @@ pub const OPS: &[Op] = &[
             opt("priceOld", T::Num, "Old price for all. 0 clears it"), opt("setPriceOldFromCurrent", T::Bool, "Old price := the price of now"),
             opt("roundTo", T::Num, "Step for computed prices. Default 0.01"),
             opt("scaleThreshold", T::Int, "Ask to confirm above fewer products than 50"), opt("changeThresholdPercent", T::Num, "Ask to confirm above less than 50 %"),
-            opt("confirmProductCount", T::Int, "The exact number of products"), opt("confirmBigChange", T::Bool, ""),
+            opt("confirmProductCount", T::Int, "The exact number of products"), opt("confirmBigChange", T::Bool, "true: the person agreed to a change over 50 %"),
             opt("allowMissing", T::Bool, "Go on without the articles that do not exist"), DRY,
         ], price_set),
     op!(Write "horoshop_admin_products_group_edit", "Change many products at once",
@@ -70,7 +70,7 @@ pub const OPS: &[Op] = &[
         "масово массово показати сховати скрыть наявність стікер стикер таймер акція маркетплейс копія скопіювати",
         [
             opt("articles", T::List(&T::Str), ARTICLES), opt("productIds", T::List(&T::Id), IDS),
-            req("operation", T::Enum(&["display", "presence", "icons", "countdown", "marketplace", "copy"]), ""),
+            req("operation", T::Enum(&["display", "presence", "icons", "countdown", "marketplace", "copy"]), "What to change. The other parameters name their operation"),
             opt("value", T::Bool, "display: show. icons, marketplace: add or remove"),
             opt("presence", T::Id, "Status title or id"), opt("icon", T::Id, "Sticker title or id"), opt("marketplace", T::Id, "Marketplace title or id"),
             opt("endTime", T::Str, "countdown: «YYYY-MM-DD HH:MM» of the store, or ISO with a zone"),

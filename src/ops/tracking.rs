@@ -25,7 +25,7 @@ pub const OPS: &[Op] = &[
         "підключити аналітику подключить аналитику піксель пиксель facebook ga4 gtm google ads tiktok",
         [
             req("service", T::Str, "Name or id: GA4, Google Ads, GTM head, GTM noscript, Facebook Pixel, TikTok, eSputnik, Binotel"),
-            opt("enabled", T::Bool, ""), opt("identifier", T::Str, "G-…, GTM-…, AW-…, the number of the pixel. Empty text clears it"),
+            opt("enabled", T::Bool, "The code is on the site"), opt("identifier", T::Str, "G-…, GTM-…, AW-…, the number of the pixel. Empty text clears it"),
             opt("position", T::Enum(&["head", "after_body", "body_end", "1", "2", "3"]), "Place of the code in the page"),
             opt("force", T::Bool, "true: turn it on without an id"), DRY,
         ], set),

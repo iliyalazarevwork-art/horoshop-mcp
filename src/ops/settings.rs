@@ -200,7 +200,7 @@ pub const OPS: &[Op] = &[
     op!(Read "horoshop_admin_settings_get", "Read the settings", "The settings of the store by section, by name, or by a search in the settings page of the panel.",
         "налаштування настройки магазину прочитать параметри",
         [
-            opt("section", T::Enum(&["tracking", "checkout", "catalog", "brand", "social", "info", "prro"]), ""), opt("keys", T::List(&T::Str), "Names, e.g. [\"showCouponCode\"]"),
+            opt("section", T::Enum(&["tracking", "checkout", "catalog", "brand", "social", "info", "prro"]), "Default: every section"), opt("keys", T::List(&T::Str), "Names, e.g. [\"showCouponCode\"]"),
             opt("fields", T::List(&T::Str), "Field names of the panel, e.g. [\"extra[timezone]\"]"), opt("search", T::Str, "A word from the page, e.g. «Нова пошта»: gives fields with values"),
             LANG_PARAM, opt("catalog", T::Bool, "Only the list of names and fields"), opt("index", T::Bool, "Every field of the page with its label, without values"),
         ], get),

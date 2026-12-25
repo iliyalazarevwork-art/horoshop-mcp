@@ -98,7 +98,7 @@ Group `orders`.
 
 *Reads.* The same as horoshop_orders_get, with the filters in one object.
 
-- `filters`: `{from?: string, to?: string, ids?: int|[int], status?: int|[int], additionalData?: bool, offset?: int, limit?: int}`
+- `filters`: `{from?: string, to?: string, ids?: int|[int], status?: int|[int], additionalData?: bool, offset?: int, limit?: int}`. The same as in horoshop_orders_get
 
 ### horoshop_get_order
 
@@ -144,7 +144,7 @@ Group `orders`.
 - `cityId`: `id`. City id of the platform
 - `address`: `string`. Only for a delivery with an address field
 - `managerComment`: `string`
-- `payed`: `bool`
+- `payed`: `bool`. The payment mark
 
 ### horoshop_admin_order_status_change
 
@@ -177,7 +177,7 @@ Group `orders`.
 *Reads.* The address of the panel that prints an existing Nova Poshta waybill. Open it in a browser with an admin login. It creates no waybill.
 
 - `adminIds` (required): `[id]`. Record ids of the panel, not order numbers
-- `format` (required): `marking|marking100x100|html`
+- `format` (required): `marking|marking100x100|html`. marking and marking100x100: labels for the parcel. html: the waybill
 
 ### horoshop_admin_order_status_set
 
@@ -191,7 +191,14 @@ Group `orders`.
 
 ### horoshop_admin_reports_dashboard
 
-*Reads.* Orders, money, conversion and top products of the current and the previous period, by day. The period is fixed. For other dates use horoshop_orders_get.
+*Reads.* Orders, money, average check, conversion and top products for any period in one fast request: much faster than reading the orders. Without dates: this week and the week before. Steps without events are left out.
+
+- `from`: `string`. YYYY-MM-DD
+- `to`: `string`. YYYY-MM-DD. Default: today
+- `compareFrom`: `string`. Start of a second period to compare with
+- `compareTo`: `string`. Its end
+- `by`: `hour|day|week|month`. Step of the rows: hour is for one day, month for several months. Default: by the length of the period
+- `top`: `int`. Number of top products. Default 10
 
 ## Catalog of the public API
 
@@ -236,7 +243,7 @@ Group `catalog`.
 
 *Writes.* Creates sets «bought together» or changes the ones with the same `article`.
 
-- `items` (required): `[{article: string, title: any, products: [string], discountPercent?: number, initialPrice?: number, discountedPrice?: number, currency?: string, enabled?: bool, sortOrder?: int}]`
+- `items` (required): `[{article: string, title: any, products: [string], discountPercent?: number, initialPrice?: number, discountedPrice?: number, currency?: string, enabled?: bool, sortOrder?: int}]`. The sets
 
 ### horoshop_product_set_remove
 
@@ -248,7 +255,7 @@ Group `catalog`.
 
 *Reads.* The same as horoshop_catalog_export, with all parameters in one object.
 
-- `filters`: `{expr?: {parent?: string, parentId?: int|[int], article?: string|[string], displayInShowcase?: 0|1}, offset?: int, limit?: int, includedParams?: [string], excludedParams?: [string], lite?: bool}`
+- `filters`: `{expr?: {parent?: string, parentId?: int|[int], article?: string|[string], displayInShowcase?: 0|1}, offset?: int, limit?: int, includedParams?: [string], excludedParams?: [string], lite?: bool}`. The same as in horoshop_catalog_export
 
 ### horoshop_get_product
 
@@ -287,7 +294,7 @@ Group `customers`.
 
 *Writes.* Makes discount codes in bulk. certificate: a sum of money for one use. coupon: a percent for several uses. The store invents the codes, the answer gives them. The list: horoshop_admin_list entity=coupons.
 
-- `kind` (required): `certificate|coupon`
+- `kind` (required): `certificate|coupon`. certificate takes money off, coupon takes a percent off
 - `amount` (required): `number`. Certificate: money. Coupon: percent
 - `count` (required): `int`. How many codes, up to 500000
 - `validUntil` (required): `string`. Last day, YYYY-MM-DD
@@ -325,8 +332,8 @@ Group `checkout`.
 
 *Writes.* Shows or hides one way to pay or to deliver at the checkout, and changes its name. The ids: horoshop_payment_export and horoshop_delivery_export.
 
-- `kind` (required): `payment|delivery`
-- `id` (required): `id`
+- `kind` (required): `payment|delivery`. What the id is
+- `id` (required): `id`. From the export of the same kind
 - `enabled`: `bool`. Buyers see it
 - `titles`: `{ua|ru|en|pl|ro: string}`. Name by language
 
@@ -338,7 +345,7 @@ Group `webhooks`.
 
 *Writes.* The store sends each event to your address. Up to 5 addresses for one event. Delivery takes about 5 minutes. Needs the plan Pro or higher.
 
-- `event` (required): `order_created|order_paid|order_update|user_signup|user_update|request_call_me|comments_created`
+- `event` (required): `order_created|order_paid|order_update|user_signup|user_update|request_call_me|comments_created`. What the store tells about
 - `target_url` (required): `string`. Your https address
 
 ### horoshop_hooks_unsubscribe
@@ -381,7 +388,7 @@ Group `storefront`.
 
 *Writes.* Applies a coupon code to the test cart at once and says whether it works and why not.
 
-- `code` (required): `string`
+- `code` (required): `string`. Coupon or gift card
 
 ### horoshop_checkout_inspect
 
@@ -395,7 +402,7 @@ Group `settings`.
 
 *Reads.* The settings of the store by section, by name, or by a search in the settings page of the panel.
 
-- `section`: `tracking|checkout|catalog|brand|social|info|prro`
+- `section`: `tracking|checkout|catalog|brand|social|info|prro`. Default: every section
 - `keys`: `[string]`. Names, e.g. ["showCouponCode"]
 - `fields`: `[string]`. Field names of the panel, e.g. ["extra[timezone]"]
 - `search`: `string`. A word from the page, e.g. «Нова пошта»: gives fields with values
@@ -545,7 +552,7 @@ Group `settings`.
 *Writes.* Turns a service on or off and sets its id. Warns when the id has a wrong form. Does not turn on a service that needs an id and has none.
 
 - `service` (required): `string`. Name or id: GA4, Google Ads, GTM head, GTM noscript, Facebook Pixel, TikTok, eSputnik, Binotel
-- `enabled`: `bool`
+- `enabled`: `bool`. The code is on the site
 - `identifier`: `string`. G-…, GTM-…, AW-…, the number of the pixel. Empty text clears it
 - `position`: `head|after_body|body_end|1|2|3`. Place of the code in the page
 - `force`: `bool`. true: turn it on without an id
@@ -615,7 +622,7 @@ Group `seo`.
 
 *Writes.* Creates redirects from a list or a file, for example after a move from another platform. The dry run names every conflict. A conflict stops the whole call unless skipConflicts or force.
 
-- `redirects`: `[{from: string, to?: string, handler?: id, record?: id}]`
+- `redirects`: `[{from: string, to?: string, handler?: id, record?: id}]`. The pairs
 - `csvFile`: `string`. Absolute path: old,new in each line; comma, semicolon or tab
 - `payloadFile`: `string`. Absolute path of JSON {"redirects":[…]}
 - `skipConflicts`: `bool`. Create the clean ones, skip the rest
@@ -626,15 +633,15 @@ Group `seo`.
 *Writes.* The generator of the panel for whole sections: type 2 makes /page → /page/ (the usual one, without it /page gives 404), type 1 the other way. It can give existing redirects a new id. The answer shows the difference.
 
 - `handlers` (required): `[id]`. pages, products, blog, brands, filter_presets, files
-- `type` (required): `1|2`
+- `type` (required): `1|2`. 2: /page → /page/. 1: /page/ → /page
 - `keepEmpty`: `bool`. Keep the rows with an empty address that it leaves
 
 ### horoshop_admin_redirect_delete
 
 *Deletes or changes many records.* The old addresses give 404 after that.
 
-- `id`: `id`
-- `ids`: `[id]`
+- `id`: `id`. Redirect id
+- `ids`: `[id]`. Several ids
 
 ## Design
 
@@ -736,7 +743,7 @@ Group `records`.
 
 - `entity` (required): `id`. Name or number from horoshop_admin_entities, e.g. coupons, brands, pages, products
 - `ids` (required): `[id]`. Record ids
-- `parent`: `id`
+- `parent`: `id`. Page id, when the records are in a tree. Found by itself for pages and articles
 - `withModifications`: `bool`. Products: delete their variants too
 
 ## Products in the admin panel
@@ -769,7 +776,7 @@ Group `products`.
 - `scaleThreshold`: `int`. Ask to confirm above fewer products than 50
 - `changeThresholdPercent`: `number`. Ask to confirm above less than 50 %
 - `confirmProductCount`: `int`. The exact number of products
-- `confirmBigChange`: `bool`
+- `confirmBigChange`: `bool`. true: the person agreed to a change over 50 %
 - `allowMissing`: `bool`. Go on without the articles that do not exist
 
 ### horoshop_admin_products_group_edit
@@ -778,7 +785,7 @@ Group `products`.
 
 - `articles`: `[string]`. Articles, exact
 - `productIds`: `[id]`. Record ids, instead of or with articles
-- `operation` (required): `display|presence|icons|countdown|marketplace|copy`
+- `operation` (required): `display|presence|icons|countdown|marketplace|copy`. What to change. The other parameters name their operation
 - `value`: `bool`. display: show. icons, marketplace: add or remove
 - `presence`: `id`. Status title or id
 - `icon`: `id`. Sticker title or id
@@ -847,7 +854,7 @@ Group `feeds`.
 *Writes.* Switches one feed on or off, or changes the secret part of its address. A new alias breaks the link that the marketplace has.
 
 - `feed` (required): `id`. Feed id, system name (rozetka-feed) or exact title
-- `enabled`: `bool`
+- `enabled`: `bool`. The file is open by its address
 - `alias`: `string`. 4 or more of A-Z a-z 0-9 . _ -
 - `confirm`: `bool`. Needed to change an alias
 
@@ -868,7 +875,7 @@ Group `feeds`.
 *Writes.* Maps a value of the store to a value of the feed, removes a mapping, or sets the two switches of the feed.
 
 - `feed` (required): `id`. Feed id, system name (rozetka-feed) or exact title
-- `action` (required): `map|unmap|flags`
+- `action` (required): `map|unmap|flags`. map and unmap work with values, flags sets the switches
 - `parameter`: `id`. map, unmap: id of the feed value, from params_get
 - `localValueId`: `int`. Id of the value of the store
 - `marketplaceValue`: `string`. Instead of parameter: the value of the feed
@@ -1063,14 +1070,14 @@ Group `content`.
 *Reads.* Address, template and texts by language of one page or category. id «addnew» gives the templates for a new one.
 
 - `id` (required): `id`. Id, path like «Каталог / Одяг», or addnew
-- `parent`: `id`
+- `parent`: `id`. Only with addnew
 
 ### horoshop_admin_page_seo_set
 
 *Writes.* Title, H1, SEO fields and body of a page or category by language. append/prepend add to the stored text without sending it again.
 
 - `id` (required): `id`. Page or category id
-- `parent`: `id`
+- `parent`: `id`. Found by itself
 - `langs`: `{ua|ru|en|pl|ro: {title|seo_title|seo_keywords|seo_description|h1|text: string}}`. New values
 - `append`: `{ua|ru|en|pl|ro: {title|seo_title|seo_keywords|seo_description|h1|text: string}}`. Added after the stored value
 - `prepend`: `{ua|ru|en|pl|ro: {title|seo_title|seo_keywords|seo_description|h1|text: string}}`. Added before it
@@ -1090,8 +1097,8 @@ Group `content`.
 - `seoDescription`: `string`
 - `h1`: `string`
 - `text`: `string`. Body HTML
-- `ru`: `{title|seoTitle|seoKeywords|seoDescription|h1|text: string}`
-- `inMenu`: `bool`
+- `ru`: `{title|seoTitle|seoKeywords|seoDescription|h1|text: string}`. The same texts in Russian
+- `inMenu`: `bool`. In the menu of the site
 - `template`: `id`. Template id or label. Default: text page
 
 ### horoshop_admin_category_create
@@ -1106,13 +1113,13 @@ Group `content`.
 - `seoDescription`: `string`
 - `h1`: `string`
 - `seoText`: `string`. HTML
-- `ru`: `{title|seoTitle|seoKeywords|seoDescription|h1|seoText: string}`
+- `ru`: `{title|seoTitle|seoKeywords|seoDescription|h1|seoText: string}`. The same texts in Russian
 - `discount`: `string`. Percent
-- `inPopularMenu`: `bool`
-- `showNav`: `bool`
+- `inPopularMenu`: `bool`. A popular category
+- `showNav`: `bool`. Links to the subcategories
 - `showPagesOnly`: `bool`. Subcategories only
-- `listView`: `string`
-- `inMenu`: `bool`
+- `listView`: `string`. 1: products as a list, 0: as tiles
+- `inMenu`: `bool`. In the menu of the site
 - `template`: `id`. Template id or label. Default: the catalog product template
 - `cover`: `{path|url|base64|filename|contentType: string}`. Picture
 
@@ -1121,21 +1128,21 @@ Group `content`.
 *Writes.* Changes only the given fields of a category: texts, address (the store adds the redirect), flags, cover.
 
 - `id` (required): `id`. Category id
-- `parent`: `id`
+- `parent`: `id`. Found by itself
 - `title`: `string`
-- `slug`: `string`
+- `slug`: `string`. New address
 - `seoTitle`: `string`
 - `seoKeywords`: `string`
 - `seoDescription`: `string`
 - `h1`: `string`
 - `seoText`: `string`. HTML
-- `ru`: `{title|seoTitle|seoKeywords|seoDescription|h1|seoText: string}`
+- `ru`: `{title|seoTitle|seoKeywords|seoDescription|h1|seoText: string}`. The same texts in Russian
 - `discount`: `string`. Percent
-- `inPopularMenu`: `bool`
-- `showNav`: `bool`
-- `showPagesOnly`: `bool`
-- `listView`: `string`
-- `inMenu`: `bool`
+- `inPopularMenu`: `bool`. A popular category
+- `showNav`: `bool`. Links to the subcategories
+- `showPagesOnly`: `bool`. Subcategories only
+- `listView`: `string`. 1: products as a list, 0: as tiles
+- `inMenu`: `bool`. In the menu of the site
 - `cover`: `{path|url|base64|filename|contentType: string}`. New picture
 - `append`: `{seoText?: string, ru?: {seoText?: string}}`. Added after the stored SEO text
 - `prepend`: `{seoText?: string, ru?: {seoText?: string}}`. Added before it
@@ -1154,12 +1161,12 @@ Group `content`.
 - `seoTitle`: `string`
 - `seoKeywords`: `string`
 - `seoDescription`: `string`
-- `ru`: `{title|announce|text|h1|seoTitle|seoKeywords|seoDescription: string}`
+- `ru`: `{title|announce|text|h1|seoTitle|seoKeywords|seoDescription: string}`. The same texts in Russian
 - `slug`: `string`. Default: from the title
 - `date`: `string`. YYYY-MM-DD
 - `active`: `bool`. Default true
-- `promo`: `bool`
-- `disallowComments`: `bool`
+- `promo`: `bool`. Marks the article as a sale, «Акція»
+- `disallowComments`: `bool`. Readers cannot comment
 - `cover`: `{path|url|base64|filename|contentType: string}`. Cover, about 1200x400. Not WEBP
 - `image`: `{path|url|base64|filename|contentType: string}`. Preview, about 1200x800
 - `rubric`: `id`. Id or path of the section. Default: the blog
@@ -1170,7 +1177,7 @@ Group `content`.
 
 *Writes.* Changes only the given fields. append/prepend add to the stored body or announce. The article stays in its section unless rubric is given.
 
-- `id` (required): `id`
+- `id` (required): `id`. Article id
 - `title`: `string`
 - `announce`: `string`
 - `text`: `string`
@@ -1178,12 +1185,12 @@ Group `content`.
 - `seoTitle`: `string`
 - `seoKeywords`: `string`
 - `seoDescription`: `string`
-- `ru`: `{title|announce|text|h1|seoTitle|seoKeywords|seoDescription: string}`
+- `ru`: `{title|announce|text|h1|seoTitle|seoKeywords|seoDescription: string}`. The same texts in Russian
 - `slug`: `string`
 - `date`: `string`. YYYY-MM-DD
 - `active`: `bool`
-- `promo`: `bool`
-- `disallowComments`: `bool`
+- `promo`: `bool`. Marks the article as a sale, «Акція»
+- `disallowComments`: `bool`. Readers cannot comment
 - `cover`: `{path|url|base64|filename|contentType: string}`. Not WEBP
 - `image`: `{path|url|base64|filename|contentType: string}`
 - `rubric`: `id`. Moves the article
@@ -1206,8 +1213,8 @@ Group `content`.
 - `base64`: `string`. Or its bytes
 - `page`: `id`. Page id or path. Default 1 (home). Empty: all pages
 - `lang`: `int`. Language id of the picture. Default: the main one
-- `alt`: `string`
-- `imageTitle`: `string`
+- `alt`: `string`. Text of the picture
+- `imageTitle`: `string`. Hint over the picture
 - `borderColor`: `string`. #rrggbb
 - `link`: `string`. Where a click goes
 - `enabled`: `bool`. Default true
@@ -1228,10 +1235,10 @@ Group `content`.
 
 *Writes.* Changes title, category, filters or the switch of an indexed filter.
 
-- `id` (required): `id`
+- `id` (required): `id`. Record id
 - `title`: `string`
-- `page`: `id`
-- `filters`: `[id]`
+- `page`: `id`. Category id or path
+- `filters`: `[id]`. The full new list: names or ids of filters
 - `enabled`: `bool`
 
 ### horoshop_admin_filter_preset_create
@@ -1239,8 +1246,8 @@ Group `content`.
 *Writes.* A page of a category with one filter on, with own address, title and SEO texts. params like «color=8»: the number of the filter value, not the product color id.
 
 - `page` (required): `id`. Category id or path
-- `params` (required): `string`. color=8
-- `slug` (required): `string`
+- `params` (required): `string`. The filter as in the address, e.g. color=8
+- `slug` (required): `string`. Address of the new page
 - `title` (required): `{ua?: string, ru?: string}`. ua is required
 - `seo`: `{ua?: {seoTitle|seoKeywords|seoDescription|seoText|h1: string}, ru?: {seoTitle|seoKeywords|seoDescription|seoText|h1: string}}`
 - `enabled`: `bool`
@@ -1251,10 +1258,10 @@ Group `content`.
 
 *Writes.* Changes only the given fields of a filter preset. append/prepend add to the stored SEO texts.
 
-- `id` (required): `id`
-- `page`: `id`
-- `params`: `string`
-- `slug`: `string`
+- `id` (required): `id`. Preset id
+- `page`: `id`. Category id or path
+- `params`: `string`. The filter as in the address, e.g. color=8
+- `slug`: `string`. New address
 - `title`: `{ua?: string, ru?: string}`
 - `seo`: `{ua?: {seoTitle|seoKeywords|seoDescription|seoText|h1: string}, ru?: {seoTitle|seoKeywords|seoDescription|seoText|h1: string}}`
 - `append`: `{ua?: {seoTitle|seoKeywords|seoDescription|seoText|h1: string}, ru?: {seoTitle|seoKeywords|seoDescription|seoText|h1: string}}`. Added after the stored text
@@ -1263,7 +1270,7 @@ Group `content`.
 - `allowPlaceholderLoss`: `bool`. true: a new text can lose words like {title}
 - `enabled`: `bool`
 - `sortorder`: `int`
-- `aliasParent`: `id`
+- `aliasParent`: `id`. Id of the address node, when the automatic one is wrong
 
 ### horoshop_admin_upload_image
 
@@ -1276,6 +1283,6 @@ Group `content`.
 - `path`: `string`. Absolute path of a local file
 - `url`: `string`. An https address or a data: URI
 - `base64`: `string`. The bytes
-- `filename`: `string`
-- `contentType`: `string`
+- `filename`: `string`. Default: from the path or the address
+- `contentType`: `string`. Default: from the bytes
 - `remove`: `bool`. Delete instead of upload

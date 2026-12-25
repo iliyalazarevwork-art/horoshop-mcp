@@ -49,7 +49,7 @@ pub const OPS: &[Op] = &[
         "змінити статус замовлення изменить статус заказа ттн оплачено скасувати отменить",
         [req("orders", T::List(&T::Obj(ORDER_PATCH)), "What to change in each order"), RETURN, DRY], orders_update),
     op!(Read "horoshop_list_orders", "Orders (short form)", "The same as horoshop_orders_get, with the filters in one object.",
-        "замовлення заказы список", [opt("filters", T::Obj(FILTERS), "")], list_orders),
+        "замовлення заказы список", [opt("filters", T::Obj(FILTERS), "The same as in horoshop_orders_get")], list_orders),
     op!(Read "horoshop_get_order", "One order", "One order by its number, as in horoshop_orders_get.",
         "одне замовлення один заказ за номером по номеру", [req("order_id", T::Int, "Order number")], get_order),
     op!(Destructive "horoshop_update_order_status", "Change the status of one order", "Sets the status of one order. Status 4 (cancelled) is final and needs returnStock.",
