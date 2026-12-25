@@ -580,7 +580,7 @@ async fn slashes(c: &Ctx, a: &Args) -> Result<Value> {
     if sections.is_empty() {
         return Err(bad_args("handlers is empty").hint(format!("Sections: {}", SECTIONS.map_words())));
     }
-    let kind = a.need("type")?;
+    let kind = a.int("type").ok_or_else(|| bad_args("type is 1 or 2"))?;
     let before = c.admin().addresses(true).await?;
     let cover: Vec<Value> = sections
         .iter()
@@ -595,7 +595,7 @@ async fn slashes(c: &Ctx, a: &Args) -> Result<Value> {
         out["dryRun"] = json!(true);
         return Ok(out);
     }
-    c.admin().redirect_generate(&sections, kind).await?;
+    c.admin().redirect_generate(&sections, &kind.to_string()).await?;
     let mut after = c.admin().addresses(true).await?;
     let empty: Vec<String> = after.iter().flat_map(|x| &x.old).filter(|o| o.from.trim().is_empty()).map(|o| o.id.clone()).collect();
     if !empty.is_empty() && !a.flag("keepEmpty") {
