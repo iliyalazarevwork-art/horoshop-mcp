@@ -36,7 +36,8 @@ def terminal(text):
     """What the terminal of this system answers, and whether it was content."""
     env = {**os.environ, "CLINE_TRUST_WORKSPACE": "1"}  # Cline shows its list only in a trusted folder
     if WINDOWS:
-        env.pop("PSModulePath", None)  # This script runs in PowerShell 7, whose modules break PowerShell 5
+        # GitHub starts this script from PowerShell 7. A window from the Start menu has no modules of it.
+        env.pop("PSMODULEPATH", None)
         code = base64.b64encode(text.encode("utf-16-le")).decode()
         shell = ["powershell", "-NoProfile", "-OutputFormat", "Text", "-EncodedCommand", code]
     else:

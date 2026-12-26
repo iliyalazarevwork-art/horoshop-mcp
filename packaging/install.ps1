@@ -19,7 +19,9 @@
     New-Item -ItemType Directory -Force $tmp, $dir | Out-Null
     try {
         Invoke-WebRequest "$from/$name.zip" -OutFile "$tmp\$name.zip" -UseBasicParsing
-        Expand-Archive "$tmp\$name.zip" $tmp
+        # Not Expand-Archive: PowerShell 5 breaks it when it takes this module from PowerShell 7.
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        [IO.Compression.ZipFile]::ExtractToDirectory("$tmp\$name.zip", $tmp)
         $new = "$tmp\horoshop-mcp\horoshop-mcp.exe"
         $version = & $new --version
         # Windows does not replace a program that works now, but it renames it.
