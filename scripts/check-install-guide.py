@@ -8,7 +8,6 @@ computer that nobody uses: the workflow «Install guide» does this on Linux, ma
 """
 
 import base64
-import json
 import os
 import re
 import subprocess
@@ -59,9 +58,9 @@ def works(line):
     if " mcp add " in line:
         program = line.split()[0]
         said += terminal(f"{program} {'config mcp' if program == 'cline' else 'mcp list'}")[1]
-        if program == "cline":  # Its list has the names only
-            for server in json.loads((Path.home() / ".cline/data/settings/cline_mcp_settings.json").read_text("utf-8"))["mcpServers"].values():
-                said += " ".join([server["command"], *server["args"]]) + "\n"
+        if program == "cline":  # Its list has the names only, its file has the commands
+            file = (Path.home() / ".cline/data/settings/cline_mcp_settings.json").read_text("utf-8")
+            said += re.sub(r'["\[\]{},:\s]+', " ", file.replace('"args"', ""))
         good = good and saved(line, said)
     print(f"::group::{line}\n{said}\n::endgroup::")
     print("✅" if good else "❌", line)

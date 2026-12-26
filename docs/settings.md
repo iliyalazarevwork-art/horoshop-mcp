@@ -29,6 +29,8 @@ horoshop-mcp call horoshop_orders_get '{"limit":5}'
 horoshop-mcp call horoshop_admin_reports_dashboard '{"from":"2026-11-01","to":"2026-11-30"}'
 ```
 
+У Windows PowerShell 5 перед кожною лапкою в JSON потрібен знак `\`: `'{\"limit\":5}'`.
+
 Інші команди:
 
 | Команда | Що робить |

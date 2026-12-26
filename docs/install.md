@@ -63,15 +63,19 @@ irm https://github.com/iliyalazarevwork-art/horoshop-mcp/releases/latest/downloa
 
 Команда додає один файл у `~/.local/bin` (Windows: `%LOCALAPPDATA%\Programs\horoshop-mcp`) і більше нічого не змінює. Скрипт можна спершу прочитати: [install.sh](../packaging/install.sh), [install.ps1](../packaging/install.ps1).
 
-**2. Додайте магазин.** Відкриється сторінка на вашому компʼютері. Впишіть там адресу магазину, логін і пароль та виберіть, що може робити ШІ.
+**2. Додайте магазин.** macOS і Linux:
 
 ```bash
 ~/.local/bin/horoshop-mcp login
 ```
 
+Windows, у PowerShell:
+
 ```powershell
 & "$env:LOCALAPPDATA\Programs\horoshop-mcp\horoshop-mcp.exe" login
 ```
+
+Відкриється сторінка на вашому компʼютері. Впишіть там адресу магазину, логін і пароль та виберіть, що може робити ШІ.
 
 **3. Перевірте доступ.** Замість `login` напишіть `doctor`. Він увійде в магазин і покаже результат:
 
@@ -319,11 +323,13 @@ claude mcp add --scope user horoshop-support "--" "$env:LOCALAPPDATA\Programs\ho
 
 ## Якщо щось не працює
 
-Почніть з `doctor`: він перевіряє налаштування і доступ до кожного магазину.
+Почніть з `doctor`: він перевіряє налаштування і доступ до кожного магазину. macOS і Linux:
 
 ```bash
 ~/.local/bin/horoshop-mcp doctor
 ```
+
+Windows, у PowerShell:
 
 ```powershell
 & "$env:LOCALAPPDATA\Programs\horoshop-mcp\horoshop-mcp.exe" doctor
