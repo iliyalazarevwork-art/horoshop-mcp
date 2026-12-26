@@ -1,35 +1,55 @@
-# Як встановити
+# Встановлення
 
-Спочатку створіть в адмінці магазину окремого адміністратора для сервера. Серверу потрібні його логін і пароль.
+Найкоротший шлях: [швидкий старт](../README.md#швидкий-старт). Тут усі програми, помилки й оновлення.
 
+- [Створіть адміністратора](#створіть-адміністратора)
 - [Claude Desktop](#claude-desktop): один файл, без термінала
-- [Встановіть програму](#встановіть-програму): одна команда для всіх інших ШІ-програм
+- [Встановіть програму](#встановіть-програму): потрібно для всіх інших ШІ-програм
+- [ChatGPT на компʼютері](#chatgpt-на-компʼютері)
 - [Програми з командою](#програми-з-командою): Claude Code, Codex, Gemini CLI, Qwen Code, OpenCode, Cline CLI, GitHub Copilot CLI
-- [Програми з файлом JSON](#програми-з-файлом-json): Cursor, VS Code, Windsurf, Kiro, Warp, LM Studio, Cline, JetBrains та інші
+- [Програми з файлом JSON](#програми-з-файлом-json): Cursor (тепер Grok Build), VS Code, Windsurf, Kiro, Warp, LM Studio, Cline, JetBrains та інші
 - [Програми зі своїм форматом](#програми-зі-своїм-форматом): Zed, Kilo Code, Goose, Hermes, Amp, Crush
+- [Перевірте підключення](#перевірте-підключення)
 - [Агенти зі своїми правами](#агенти-зі-своїми-правами)
+- [Кілька магазинів](#кілька-магазинів)
+- [Перехід з іншого сервера](#перехід-з-іншого-сервера)
 - [Якщо щось не працює](#якщо-щось-не-працює)
 - [Оновлення і видалення](#оновлення-і-видалення)
+
+## Створіть адміністратора
+
+Сервер входить у магазин як адміністратор. Окремого легко вимкнути, і його дії не змішуються з вашими.
+
+1. В адмінці магазину відкрийте «Налаштування → Адміни» і натисніть «+ Додати».
+2. Впишіть «Логін» і «Email». Біля «Пароль» натисніть «Змінити пароль?» і впишіть пароль.
+3. «Роль» лишіть `owner`. Натисніть «Зберегти».
+
+В ШІ-програму впишіть саме «Логін», а не email.
 
 ## Claude Desktop
 
 1. Завантажте [horoshop-mcp.mcpb](https://github.com/iliyalazarevwork-art/horoshop-mcp/releases/latest/download/horoshop-mcp.mcpb). Це один файл для macOS і Windows.
-2. Відкрийте його подвійним кліком. Або в Claude відкрийте Settings, Desktop app, Manage біля Extensions і перетягніть файл на сторінку.
-3. Натисніть Install. Введіть адресу магазину, логін і пароль.
+2. Відкрийте його подвійним кліком. Або перетягніть у вікно Claude.
+3. Натисніть **Install** і заповніть поля.
+4. [Перевірте підключення](#перевірте-підключення).
 
-Щоб змінити їх пізніше, відкрийте ту саму сторінку і натисніть на розширення.
+| Поле | Що вписати |
+|---|---|
+| Адреса магазину | Наприклад, `myshop.com.ua` |
+| Логін адміністратора | «Логін» з картки адміністратора, не email |
+| Пароль | Claude тримає його в захищеному сховищі системи |
+| Тільки читати | Увімкніть, щоб Claude нічого не змінював у магазині |
+| Точні права | Можна лишити порожнім. З правилом `full,orders:read` Claude робить усе, але замовлень не змінює. [Усі правила](security.md) |
 
-Claude тримає пароль у захищеному сховищі системи: Keychain на macOS, Credential Manager у Windows.
+Щоб змінити ці поля, відкрийте **Settings → Desktop app → Manage** біля Extensions і натисніть «Магазин на Хорошопі».
 
-Два поля вирішують, що може робити Claude. «Тільки читати» забороняє будь-які зміни в магазині. У «Точні права» пишуть правило. Наприклад, з `full,orders:read` Claude робить усе, але замовлень не змінює. [Усі рівні, розділи й інструменти](../README.md#що-може-робити-ші).
-
-Одне розширення працює з одним магазином. Для кількох магазинів [встановіть програму](#встановіть-програму) і візьміть [файл JSON](#програми-з-файлом-json).
+Одне розширення працює з одним магазином. [Як підключити кілька](#кілька-магазинів).
 
 <a id="install-the-program"></a>
 
 ## Встановіть програму
 
-macOS і Linux:
+**1. Встановіть.** macOS і Linux:
 
 ```bash
 curl -fsSL https://github.com/iliyalazarevwork-art/horoshop-mcp/releases/latest/download/install.sh | sh
@@ -43,45 +63,70 @@ irm https://github.com/iliyalazarevwork-art/horoshop-mcp/releases/latest/downloa
 
 Команда кладе один файл у `~/.local/bin` (Windows: `%LOCALAPPDATA%\Programs\horoshop-mcp`) і більше нічого не змінює. Скрипт можна спершу прочитати: [install.sh](../packaging/install.sh), [install.ps1](../packaging/install.ps1).
 
-Далі дві команди:
+**2. Додайте магазин.** Відкриється сторінка на вашому компʼютері. Впишіть там магазин, логін і пароль та виберіть, що може робити ШІ.
 
 ```bash
-horoshop-mcp login
-horoshop-mcp connect
+~/.local/bin/horoshop-mcp login
 ```
 
-Перша відкриє сторінку на вашому компʼютері. Там ви вкажете магазин, логін, пароль і що може робити ШІ. Друга покаже налаштування для вашої ШІ-програми, вже з повним шляхом.
+```powershell
+& "$env:LOCALAPPDATA\Programs\horoshop-mcp\horoshop-mcp.exe" login
+```
 
-Інші способи: візьміть архів для своєї системи з [останнього релізу](https://github.com/iliyalazarevwork-art/horoshop-mcp/releases/latest) або зберіть програму самі, з [Rust](https://rustup.rs/) це близько трьох хвилин:
+**3. Перевірте доступ.** Замість `login` напишіть `doctor`. Він увійде в магазин і покаже результат:
+
+```text
+myshop https://myshop.com.ua
+  Access of the AI: read
+  ✅ Public API  421 ms
+  ✅ Admin panel 194 ms, role owner
+```
+
+**4. Підключіть ШІ-програму.** Знайдіть її нижче. Або замість `login` напишіть `connect`: він покаже налаштування, вже з повним шляхом.
+
+Інші способи встановити: візьміть архів для своєї системи з [останнього релізу](https://github.com/iliyalazarevwork-art/horoshop-mcp/releases/latest) або зберіть програму самі. З [Rust](https://rustup.rs/) це близько трьох хвилин:
 
 ```bash
 cargo install --locked --git https://github.com/iliyalazarevwork-art/horoshop-mcp
 ```
 
-## Повний шлях і короткий список інструментів
+## ChatGPT на компʼютері
 
-У прикладах нижче є дві спільні речі.
+Спочатку [встановіть програму](#встановіть-програму) і додайте магазин.
 
-- **`/full/path/horoshop-mcp`**: поставте свій шлях, його покаже `horoshop-mcp connect`. Програма з графічним інтерфейсом не бачить деяких папок, які бачить термінал, тож коротка назва часто не працює. У JSON на Windows кожен `\` пишеться як `\\`.
-- **`--tools compact`**: модель бачить 3 інструменти, через які доступна кожна операція. Без цього модель отримує на початку кожного чату весь список, понад 130 інструментів. Claude підвантажує інструменти за потреби, йому ця опція не потрібна. Інші програми з нею працюють швидше і дешевше.
+1. Відкрийте **Settings → MCP servers → Add server**. Виберіть **STDIO**.
+2. У **Name** впишіть `horoshop`.
+3. У **Command to launch** впишіть шлях до програми. Замість `імʼя` поставте назву свого облікового запису:
+   - macOS: `/Users/імʼя/.local/bin/horoshop-mcp`
+   - Windows: `C:\Users\імʼя\AppData\Local\Programs\horoshop-mcp\horoshop-mcp.exe`
+4. В **Arguments** впишіть `--tools=compact`.
+5. Натисніть **Save**, потім **Restart**.
+
+ChatGPT і Codex мають [спільні налаштування](https://learn.chatgpt.com/docs/extend/mcp?surface=app). Якщо ви вже підключили Codex, перезапустіть ChatGPT. MCP є в планах [Plus, Pro, Business, Enterprise і Edu](https://learn.chatgpt.com/codex/pricing).
+
+ChatGPT у браузері не підійде: він не запускає програм на вашому компʼютері.
 
 ## Програми з командою
 
 Виконайте один рядок у терміналі:
 
 ```bash
-claude mcp add --scope user horoshop -- /full/path/horoshop-mcp
-codex mcp add horoshop -- /full/path/horoshop-mcp --tools compact
-gemini mcp add --scope user horoshop /full/path/horoshop-mcp -- --tools compact
-qwen mcp add --scope user horoshop /full/path/horoshop-mcp -- --tools compact
-opencode mcp add horoshop -- /full/path/horoshop-mcp --tools compact
-cline mcp add horoshop --yes -- /full/path/horoshop-mcp --tools compact
-copilot mcp add horoshop -- /full/path/horoshop-mcp --tools compact
+claude mcp add --scope user horoshop -- ~/.local/bin/horoshop-mcp
+codex mcp add horoshop --env HOROSHOP_TOOLS=compact -- ~/.local/bin/horoshop-mcp
+gemini mcp add --scope user horoshop ~/.local/bin/horoshop-mcp -- --tools compact
+qwen mcp add --scope user horoshop ~/.local/bin/horoshop-mcp -- --tools compact
+opencode mcp add horoshop -- ~/.local/bin/horoshop-mcp --tools compact
+cline mcp add horoshop --yes -- ~/.local/bin/horoshop-mcp --tools compact
+copilot mcp add horoshop -- ~/.local/bin/horoshop-mcp --tools compact
 ```
 
-Це, у тому самому порядку: [Claude Code](https://code.claude.com/docs/en/mcp), [Codex](https://developers.openai.com/codex/mcp), [Gemini CLI](https://github.com/google-gemini/gemini-cli/blob/main/docs/tools/mcp-server.md), [Qwen Code](https://github.com/QwenLM/qwen-code/blob/main/docs/users/features/mcp.md), [OpenCode](https://opencode.ai/docs/mcp-servers), [Cline CLI](https://docs.cline.bot/mcp/mcp-overview), [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers).
+У Windows замість `~/.local/bin/horoshop-mcp` пишіть `"$env:LOCALAPPDATA\Programs\horoshop-mcp\horoshop-mcp.exe"`.
+
+Це, у тому самому порядку: [Claude Code](https://code.claude.com/docs/en/mcp), [Codex](https://learn.chatgpt.com/docs/extend/mcp?surface=cli), [Gemini CLI](https://github.com/google-gemini/gemini-cli/blob/main/docs/tools/mcp-server.md), [Qwen Code](https://github.com/QwenLM/qwen-code/blob/main/docs/users/features/mcp.md), [OpenCode](https://opencode.ai/docs/mcp-servers), [Cline CLI](https://docs.cline.bot/mcp/mcp-overview), [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers).
 
 OpenCode 2 додає сервер лише до поточного проєкту. Для всіх проєктів поставте `--global` перед `--`.
+
+З `compact` модель бачить 3 інструменти, через які доступна кожна операція. Без нього вона отримує на початку кожного чату весь список, понад 130 інструментів. Claude підвантажує інструменти за потреби, йому ця опція не потрібна.
 
 ## Програми з файлом JSON
 
@@ -95,10 +140,12 @@ OpenCode 2 додає сервер лише до поточного проєкт
 }
 ```
 
+Замість `/full/path/horoshop-mcp` потрібен ваш шлях. Команда `connect` покаже цей самий текст уже зі шляхом. У Windows кожен `\` у файлі JSON пишеться як `\\`.
+
 | Програма | Де |
 |---|---|
-| [Cursor](https://cursor.com/docs/context/mcp) | `~/.cursor/mcp.json`, для одного проєкту `.cursor/mcp.json` |
-| [VS Code з Copilot](https://code.visualstudio.com/docs/copilot/customization/mcp-servers) | `~/.copilot/mcp-config.json`. Додайте в рядок `"type": "stdio"` і `"tools": ["*"]`. Або виконайте «MCP: Add Server» і виберіть Copilot Global |
+| [Grok Build, раніше Cursor](https://docs.grok.com/build/agents-window/mcp) | `~/.cursor/mcp.json`, для одного проєкту `.cursor/mcp.json`. Додайте в рядок `"type": "stdio"` |
+| [VS Code з Copilot](https://code.visualstudio.com/docs/agent-customization/mcp-servers) | `~/.copilot/mcp-config.json`. Додайте в рядок `"type": "stdio"` і `"tools": ["*"]`. Або виконайте «MCP: Add Server» і виберіть Copilot Global |
 | [Windsurf, тепер Devin Desktop](https://docs.devin.ai/desktop/cascade/mcp) | `~/.config/devin/mcp_config.json`, у Windows `%APPDATA%\devin\mcp_config.json` |
 | [Kiro](https://kiro.dev/docs/mcp/configuration/) | `~/.kiro/settings/mcp.json`, для одного проєкту `.kiro/settings/mcp.json` |
 | [Warp](https://docs.warp.dev/agent-platform/capabilities/mcp/) | Settings, Agents, MCP servers, Add. Або `~/.warp/.mcp.json` |
@@ -170,7 +217,7 @@ mcp_servers:
 mcp add horoshop --command /full/path/horoshop-mcp --env HOROSHOP_TOOLS compact
 ```
 
-[Codex](https://developers.openai.com/codex/mcp) без його команди, у `~/.codex/config.toml`:
+[Codex](https://learn.chatgpt.com/docs/extend/mcp?surface=cli) без його команди, у `~/.codex/config.toml`:
 
 ```toml
 [mcp_servers.horoshop]
@@ -180,13 +227,32 @@ args = ["--tools", "compact"]
 
 Вашої програми тут немає? Підійде будь-яка програма, що підтримує MCP через stdio. Їй потрібна лише команда: повний шлях до `horoshop-mcp`.
 
+## Перевірте підключення
+
+Відкрийте новий чат і напишіть:
+
+```text
+Перевір доступ до мого магазину і покажи 5 останніх замовлень
+```
+
+ШІ попросить дозвіл на інструмент магазину. Погодьтеся. Якщо все гаразд, ви побачите таблицю замовлень.
+
+ШІ не бачить магазину? Подивіться, чи підключено сервер:
+
+| Програма | Де видно |
+|---|---|
+| Claude Desktop | **Settings → Desktop app → Manage** біля Extensions. «Магазин на Хорошопі» має бути увімкнено |
+| Claude Code | `claude mcp list` у терміналі або `/mcp` у чаті |
+| Codex | `codex mcp list` у терміналі або `/mcp` у чаті |
+| ChatGPT на компʼютері | `/mcp` у полі для повідомлення |
+
 ## Агенти зі своїми правами
 
 Один `horoshop-mcp` обслуговує кількох агентів. Кожен агент має своє імʼя, свої права і свій рядок у налаштуваннях.
 
 ```bash
-horoshop-mcp agent support full,orders:read
-horoshop-mcp connect --agent support
+~/.local/bin/horoshop-mcp agent support full,orders:read
+~/.local/bin/horoshop-mcp connect --agent support
 ```
 
 Перша команда створює агента, який не змінює замовлень. Друга показує налаштування для нього, їх можна копіювати.
@@ -194,7 +260,7 @@ horoshop-mcp connect --agent support
 Рядок відрізняється від звичайного двома речами: назвою сервера і `--agent support`.
 
 ```bash
-claude mcp add --scope user horoshop-support -- /full/path/horoshop-mcp --agent support
+claude mcp add --scope user horoshop-support -- ~/.local/bin/horoshop-mcp --agent support
 ```
 
 - `horoshop-mcp agents` відкриває сторінку з правами всіх агентів, інструмент за інструментом.
@@ -202,22 +268,46 @@ claude mcp add --scope user horoshop-support -- /full/path/horoshop-mcp --agent 
 - Не лишайте в тій самій програмі звичайний рядок `horoshop`: через нього ШІ працюватиме без обмежень.
 - Агент, якого ніхто не створив, не запускається.
 
-[Як написати правило](../README.md#що-може-робити-ші).
+[Як написати правило](security.md#приклади-правил).
+
+## Кілька магазинів
+
+Виконайте `login` для кожного магазину. Кожному дайте коротке імʼя. Рядок у ШІ-програмі не змінюється: один сервер працює з усіма магазинами.
+
+У чаті називайте магазин: «Порівняй продажі myshop і second-shop за листопад».
+
+Розширення для Claude Desktop працює з одним магазином. Для кількох [встановіть програму](#встановіть-програму) і впишіть її в Claude Desktop вручну. Це останній рядок таблиці [програм з файлом JSON](#програми-з-файлом-json).
+
+## Перехід з іншого сервера
+
+Назви інструментів і параметрів такі самі, як у [horoshop-mcp від IgorShutko](https://github.com/IgorShutko/horoshop-mcp) (118 інструментів) та [horoshop-mcp-server від narkov](https://github.com/narkov/horoshop-mcp-server) (7 інструментів). Змініть команду в налаштуваннях програми, а промпти лишіть як є. Відповіді тут коротші.
 
 ## Якщо щось не працює
 
-`horoshop-mcp doctor` перевіряє налаштування і доступ до кожного магазину.
+Почніть з `doctor`: він перевіряє налаштування і доступ до кожного магазину.
+
+```bash
+~/.local/bin/horoshop-mcp doctor
+```
+
+```powershell
+& "$env:LOCALAPPDATA\Programs\horoshop-mcp\horoshop-mcp.exe" doctor
+```
 
 | Що ви бачите | Що зробити |
 |---|---|
-| Програма не знаходить `horoshop-mcp` | Вкажіть повний шлях. Його покаже `horoshop-mcp connect` |
+| ШІ каже, що не має доступу до магазину | Закрийте ШІ-програму повністю, запустіть знову і відкрийте новий чат. [Подивіться, чи підключено сервер](#перевірте-підключення) |
+| `did not accept the login` | Логін або пароль неправильний. Потрібен «Логін» адміністратора, а не email |
+| `There is no store yet` | Виконайте `login`, щоб додати магазин |
+| Програма не знаходить `horoshop-mcp` | Вкажіть повний шлях. Його покаже `connect` |
 | `command not found` у терміналі після встановлення | Папки `~/.local/bin` немає у вашому `PATH`. Пишіть повний шлях або додайте папку |
 | macOS каже, що не може перевірити розробника | Так буває з архівом, який завантажив браузер. Виконайте `xattr -d com.apple.quarantine /full/path/horoshop-mcp` |
 | Windows SmartScreen зупиняє програму | Причина та сама. Візьміть команду для PowerShell або натисніть «Докладніше», «Усе одно запустити» |
 | «Api module is not available» | Попросіть підтримку Хорошопу ввімкнути публічний API. Операції адмінки працюють і без нього |
-| API не приймає логін, а адмінка приймає | API потрібен «Логін» адміністратора, а не e-mail |
 | Програма каже, що інструментів забагато | Додайте `--tools compact` |
 | ШІ каже `denied` | Правило цього не дозволяє. Відповідь називає це правило. `horoshop-mcp agents` показує і змінює правила. У Claude Desktop відкрийте сторінку розширення |
+
+Не допомогло? [Напишіть](https://github.com/iliyalazarevwork-art/horoshop-mcp/issues), що показує `doctor`. Пароля там немає, але є адреса магазину.
 
 ## Оновлення і видалення
 

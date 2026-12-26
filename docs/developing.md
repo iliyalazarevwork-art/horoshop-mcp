@@ -84,7 +84,7 @@ Parameter types: `T::Str, Int, Num, Bool, Id, Any, Map, Enum(&["a"]), IntEnum(&[
 2. **A write tells the truth.** A dry run shows «from → to». After a real write the code reads the data again and compares. A lost value is an error or `notSaved`, never a silent success. When the data cannot be read again, say so in the answer.
 3. **Fast.** Independent requests run together: `tokio::join!`, `futures_util::future::join_all`. No sleep without a reason. No request «just in case». Read only what the answer needs.
 4. **Short.** An answer has what the model asked for, not a report about how the panel works. No long notes. A warning is one sentence. Lists have a `limit` and a `total`.
-5. **Texts are English, simple and short.** `about`: up to 300 characters, facts that change the call. Parameters: a few words. Values of the panel (labels) stay in Ukrainian. No dates, no versions, no numbers from measurements. `README.md`, `CHANGELOG.md`, `docs/install.md` and the frame of `docs/operations.md` are in Ukrainian: owners of stores read them.
+5. **Texts are English, simple and short.** `about`: up to 300 characters, facts that change the call. Parameters: a few words. Values of the panel (labels) stay in Ukrainian. No dates, no versions, no numbers from measurements. `README.md`, `CHANGELOG.md` and the pages of `docs/` are in Ukrainian, all but this one: owners of stores read them. The README stays short: the quick start comes first, the details live in `docs/`.
 6. **Code**: English, small functions, guard clauses first, no `unwrap()` outside tests, no `unsafe`, no new dependencies, no copy of a helper. Comments say why, not what. `cargo fmt` sets the form.
 7. **Do not copy text or code of another server.** Read it for facts about the panel: addresses, field names, traps. Write your own.
 8. Pure parts (parsers, plans, checks) have unit tests on small samples in the same file. A test checks what a person gets.
@@ -123,7 +123,7 @@ Each operation runs on a test store: a read, a dry run, a real write, a second r
 ## How to release
 
 1. Set the version in `Cargo.toml`, run `cargo check`, and write in `CHANGELOG.md` under `## <version>` what changed.
-2. Run two workflows by hand. «Release» builds and checks every file and publishes nothing. «Install guide» runs the commands of `docs/install.md` in the real programs.
+2. Run two workflows by hand. «Release» builds and checks every file and publishes nothing. «Install guide» runs the commands of `README.md` and `docs/install.md` in the real programs, on Linux, macOS and Windows.
 3. `git tag v<version>`, then `git push origin v<version>`. The workflow «Release» publishes the files with the notes from the changelog.
 
 Sometimes GitHub has no free Mac and cancels that job after 15 minutes. Nothing is published then. Run `gh run rerun <id> --failed`: the finished programs stay, only the rest runs again.
