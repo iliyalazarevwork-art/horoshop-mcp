@@ -1,5 +1,38 @@
 # Зміни
 
+## 0.3.1
+
+Виправлення для Windows і нова інструкція. На macOS, Linux і в Claude Desktop програма працює так само, як 0.3.0: оновлювати її там не обовʼязково.
+
+Виправлено:
+
+- **`horoshop-mcp connect` у Windows** пише `--` у лапках. Раніше PowerShell міг забрати `--` собі, і команда з `--agent` завершувалася помилкою `unknown option`
+- **Встановлення у Windows** більше не залежить від модулів PowerShell. Раніше воно могло зупинитися на розпакуванні архіву
+
+Документація:
+
+- **README починається зі [швидкого старту](https://github.com/iliyalazarevwork-art/horoshop-mcp#швидкий-старт)**: від встановлення до першої відповіді про ваш магазин
+- **Команди для PowerShell** додано всюди, де вони інші. Команди встановлення й підключення перевірено на macOS, Linux і Windows
+- **Окремі сторінки**: [права і безпека](https://github.com/iliyalazarevwork-art/horoshop-mcp/blob/main/docs/security.md), [дизайн](https://github.com/iliyalazarevwork-art/horoshop-mcp/blob/main/docs/design.md), [налаштування](https://github.com/iliyalazarevwork-art/horoshop-mcp/blob/main/docs/settings.md), [швидкість](https://github.com/iliyalazarevwork-art/horoshop-mcp/blob/main/docs/speed.md)
+
+### Встановити або оновити
+
+**Claude Desktop**: завантажте `horoshop-mcp.mcpb` нижче і відкрийте. Це один файл для macOS і Windows.
+
+**macOS і Linux**:
+
+```bash
+curl -fsSL https://github.com/iliyalazarevwork-art/horoshop-mcp/releases/latest/download/install.sh | sh
+```
+
+**Windows**, у PowerShell:
+
+```powershell
+irm https://github.com/iliyalazarevwork-art/horoshop-mcp/releases/latest/download/install.ps1 | iex
+```
+
+Потім перезапустіть ШІ-програму. [Інструкція для 25 програм](https://github.com/iliyalazarevwork-art/horoshop-mcp/blob/main/docs/install.md).
+
 ## 0.3.0
 
 ШІ змінює весь вигляд магазину: готові дизайни, кожне налаштування, порядок блоків, банери.
