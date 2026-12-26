@@ -15,41 +15,52 @@
 
 Потрібні адреса магазину, логін і пароль адміністратора. Для ШІ краще [створити окремого](docs/install.md#створіть-адміністратора): в адмінці «Налаштування → Адміни → + Додати».
 
-Далі виберіть свою програму.
+Далі виберіть свою ШІ-програму.
 
 ### Claude Desktop
 
-Потрібна програма [Claude](https://claude.com/download) для macOS або Windows. Термінал не потрібен.
+Потрібна програма [Claude](https://claude.com/download) для macOS або Windows і ваш обліковий запис у ній. Термінал не потрібен.
 
-1. Завантажте **[horoshop-mcp.mcpb](https://github.com/iliyalazarevwork-art/horoshop-mcp/releases/latest/download/horoshop-mcp.mcpb)** і відкрийте файл.
-2. Натисніть **Install**. Впишіть адресу магазину, логін і пароль.
+1. Завантажте **[horoshop-mcp.mcpb](https://github.com/iliyalazarevwork-art/horoshop-mcp/releases/latest/download/horoshop-mcp.mcpb)** і відкрийте файл. Якщо він не відкрився, перетягніть його у вікно Claude.
+2. Натисніть **Install**. Впишіть адресу магазину, логін і пароль. Щоб Claude нічого не змінював, увімкніть «Тільки читати».
 3. [Перевірте підключення](#перевірте-підключення).
-
-Щоб Claude нічого не змінював у магазині, увімкніть «Тільки читати».
 
 ### Claude Code, Codex, ChatGPT та інші
 
-Три команди: встановити програму, додати магазин, підключити Claude Code.
-
-**macOS і Linux**
+**1. Встановіть програму і додайте магазин.** macOS і Linux:
 
 ```bash
 curl -fsSL https://github.com/iliyalazarevwork-art/horoshop-mcp/releases/latest/download/install.sh | sh
 ~/.local/bin/horoshop-mcp login
-claude mcp add --scope user horoshop -- ~/.local/bin/horoshop-mcp
 ```
 
-**Windows, у PowerShell**
+Windows, у PowerShell:
 
 ```powershell
 irm https://github.com/iliyalazarevwork-art/horoshop-mcp/releases/latest/download/install.ps1 | iex
 & "$env:LOCALAPPDATA\Programs\horoshop-mcp\horoshop-mcp.exe" login
+```
+
+Відкриється сторінка на вашому компʼютері. Впишіть там адресу магазину, логін і пароль та виберіть, що може робити ШІ. Маєте кілька магазинів? Виконайте `login` для кожного.
+
+**2. Підключіть свою ШІ-програму:**
+
+<details open>
+<summary><b>Claude Code</b></summary>
+
+macOS і Linux:
+
+```bash
+claude mcp add --scope user horoshop -- ~/.local/bin/horoshop-mcp
+```
+
+Windows:
+
+```powershell
 claude mcp add --scope user horoshop -- "$env:LOCALAPPDATA\Programs\horoshop-mcp\horoshop-mcp.exe"
 ```
 
-Друга команда відкриє сторінку на вашому компʼютері. Впишіть там магазин, логін і пароль та виберіть, що може робити ШІ.
-
-Третя команда підключає Claude Code. Для іншої програми замініть її:
+</details>
 
 <details>
 <summary><b>Codex</b></summary>
@@ -71,13 +82,21 @@ codex mcp add horoshop --env HOROSHOP_TOOLS=compact -- "$env:LOCALAPPDATA\Progra
 <details>
 <summary><b>ChatGPT на компʼютері</b></summary>
 
-1. Відкрийте **Settings → MCP servers → Add server**. Виберіть **STDIO**.
-2. У **Name** впишіть `horoshop`.
-3. У **Command to launch** впишіть шлях до програми. Замість `імʼя` поставте назву свого облікового запису:
-   - macOS: `/Users/імʼя/.local/bin/horoshop-mcp`
-   - Windows: `C:\Users\імʼя\AppData\Local\Programs\horoshop-mcp\horoshop-mcp.exe`
-4. В **Arguments** впишіть `--tools=compact`.
-5. Натисніть **Save**, потім **Restart**.
+1. Дізнайтеся повний шлях до програми. macOS і Linux:
+
+   ```bash
+   echo ~/.local/bin/horoshop-mcp
+   ```
+
+   Windows:
+
+   ```powershell
+   echo "$env:LOCALAPPDATA\Programs\horoshop-mcp\horoshop-mcp.exe"
+   ```
+
+2. У ChatGPT відкрийте **Settings → MCP servers → Add server**. Виберіть **STDIO**.
+3. Заповніть поля: **Name** `horoshop`, **Command to launch** ваш шлях, **Arguments** `--tools=compact`.
+4. Натисніть **Save**, потім **Restart**.
 
 ChatGPT у браузері не підійде: він не запускає програм на вашому компʼютері.
 
@@ -86,9 +105,7 @@ ChatGPT у браузері не підійде: він не запускає п
 <details>
 <summary><b>Cursor (тепер Grok Build), VS Code, Gemini CLI та інші</b></summary>
 
-Команда `connect` покаже готовий текст для вашої програми.
-
-macOS і Linux:
+Команда `connect` покаже готовий текст для вашої ШІ-програми. macOS і Linux:
 
 ```bash
 ~/.local/bin/horoshop-mcp connect
@@ -100,7 +117,7 @@ Windows:
 & "$env:LOCALAPPDATA\Programs\horoshop-mcp\horoshop-mcp.exe" connect
 ```
 
-[Куди його вставити](docs/install.md#програми-з-файлом-json): усього 25 програм.
+[Куди його вставити](docs/install.md#програми-з-файлом-json)
 
 </details>
 
@@ -134,10 +151,10 @@ Windows:
 
 ## Що може робити ШІ
 
-- **Ви вирішуєте, що дозволено.** Тільки читати, змінювати чи видаляти: у всьому магазині, в одному розділі або одним інструментом.
-- **Спочатку план.** Перед зміною сервер показує, що було і що стане. Після збереження перевіряє результат.
-- **Пароль лишається у вас.** Він лежить на вашому компʼютері, модель його не бачить.
-- **Дизайн можна повернути.** Скажіть «поверни, як було».
+- **Ви вирішуєте, що дозволено.** Тільки читати, змінювати чи видаляти: для всього магазину, одного розділу чи одного інструмента.
+- **Спочатку план.** Сервер дає ШІ план «було → стане» і просить показати його вам. Після збереження перевіряє результат.
+- **Пароль лишається на вашому компʼютері.** Сервер не показує його ШІ.
+- **Старий дизайн можна повернути.** Скажіть «поверни, як було».
 
 [Рівні, розділи, агенти і приклади правил](docs/security.md)
 
@@ -149,7 +166,7 @@ Windows:
 |---|---:|---:|
 | Запуск | 6 мс | 150 мс |
 | Памʼять після запуску | 8 МБ | 93 МБ |
-| Список інструментів для моделі | 135 КБ | 320 КБ |
+| Список інструментів для ШІ | 135 КБ | 320 КБ |
 
 [Усі виміри](docs/speed.md)
 
@@ -158,7 +175,7 @@ Windows:
 | Сторінка | Про що |
 |---|---|
 | [Встановлення](docs/install.md) | 25 програм, кілька магазинів, помилки, оновлення, перехід з іншого сервера |
-| [Усі операції](docs/operations.md) | Що робить кожна операція та її параметри |
+| [Усі операції](docs/operations.md) | Що робить кожна операція і які має параметри |
 | [Права і безпека](docs/security.md) | Рівні, розділи, агенти, захист магазину |
 | [Дизайн і банери](docs/design.md) | Що ШІ змінює у вигляді магазину і як це повернути |
 | [Налаштування](docs/settings.md) | Набори інструментів, командний рядок, змінні, файли |
@@ -171,4 +188,4 @@ Windows:
 
 Знайшли помилку або маєте ідею? [Напишіть](https://github.com/iliyalazarevwork-art/horoshop-mcp/issues).
 
-Автор: Ілля Лазарєв. Ліцензія [MIT](LICENSE). [Джерела й чужі ліцензії](THIRD_PARTY_NOTICES.md).
+Автор: Ілля Лазарєв. Ліцензія [MIT](LICENSE). [Джерела й сторонні ліцензії](THIRD_PARTY_NOTICES.md).
