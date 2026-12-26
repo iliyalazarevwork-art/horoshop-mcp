@@ -33,7 +33,7 @@ pub const TITLES: &[(&str, &str)] = &[
     ("users_export", "Покупці"),
     ("users_import", "Створити або змінити покупців"),
     ("customer_groups_export", "Групи покупців"),
-    ("price_levels_export", "Рівні цін"),
+    ("price_levels_export", "Типи цін"),
     ("cart_get", "Тестовий кошик"),
     ("cart_add", "Додати товар у тестовий кошик"),
     ("cart_set_quantity", "Кількість у тестовому кошику"),

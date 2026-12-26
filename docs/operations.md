@@ -1,38 +1,42 @@
-# Operations
+# Операції
 
-The program makes this file: `horoshop-mcp ops --markdown > docs/operations.md`.
+Цей файл робить програма: `horoshop-mcp ops --markdown > docs/operations.md`.
 
-A write shows the plan first. `dryRun: false` does it. Every operation also accepts `store` (the name of the store), `pick` (return only these fields) and `allowLarge` (no limit of the size).
+Перед зміною сервер показує план. Змінює він лише з `dryRun: false`. Кожна операція приймає ще `store` (назва магазину), `pick` (повернути лише ці поля) і `allowLarge` (без обмеження розміру відповіді).
 
-A rule of the rights names the section of a group (`orders:read`) or one operation (`admin_order_update:off`). What works with any record (a list, a call of the API, a picture, a webhook) follows the section of that record. `horoshop-mcp agents` shows what each operation may do.
+Правило прав називає розділ групи (`orders:read`) або одну операцію (`admin_order_update:off`). Те, що працює з будь-яким записом (список, виклик API, зображення, вебхук), підкоряється розділу цього запису. Що дозволено кожній операції, показує `horoshop-mcp agents`.
 
-- [Search and batch](#search-and-batch): 3
-- [Stores and access](#stores-and-access): 2
-- [Orders](#orders): 14
-- [Catalog of the public API](#catalog-of-the-public-api): 9
-- [Customers](#customers): 5
-- [Cart, delivery and payment](#cart-delivery-and-payment): 6
-- [Webhooks](#webhooks): 2
-- [Storefront](#storefront): 6
-- [Settings of the store](#settings-of-the-store): 12
+Описи й параметри тут англійською: саме їх читає модель. Просити її можна українською.
+
+- [Пошук і виконання](#пошук-і-виконання): 3
+- [Магазини й доступ](#магазини-й-доступ): 2
+- [Замовлення](#замовлення): 14
+- [Каталог через публічний API](#каталог-через-публічний-api): 9
+- [Покупці](#покупці): 5
+- [Оплата, доставка, валюти](#оплата-доставка-валюти): 6
+- [Вебхуки](#вебхуки): 2
+- [Тестовий кошик на вітрині](#тестовий-кошик-на-вітрині): 6
+- [Налаштування магазину](#налаштування-магазину): 12
 - [SEO](#seo): 11
-- [Design](#design): 12
-- [Any record of the admin panel](#any-record-of-the-admin-panel): 6
-- [Products in the admin panel](#products-in-the-admin-panel): 8
-- [Marketplace feeds](#marketplace-feeds): 6
-- [Direct calls](#direct-calls): 2
-- [Dictionaries](#dictionaries): 8
-- [Product templates](#product-templates): 7
-- [Languages](#languages): 4
-- [Pages, categories, blog, banners, filters](#pages-categories-blog-banners-filters): 15
+- [Дизайн](#дизайн): 12
+- [Будь-який запис адмінки](#будь-який-запис-адмінки): 6
+- [Товари в адмінці](#товари-в-адмінці): 8
+- [Фіди маркетплейсів](#фіди-маркетплейсів): 6
+- [Прямі запити](#прямі-запити): 2
+- [Довідники](#довідники): 8
+- [Шаблони товарів](#шаблони-товарів): 7
+- [Мови](#мови): 4
+- [Сторінки, категорії, блог, банери, фільтри](#сторінки-категорії-блог-банери-фільтри): 15
 
-## Search and batch
+## Пошук і виконання
 
-Group `meta`.
+Група `meta`.
 
 ### horoshop_find
 
-*Reads.* Finds operations of a Horoshop store by words in any language and gives their parameters. Then run them with horoshop_call or horoshop_batch.
+**Знайти інструмент.** Читає.
+
+Finds operations of a Horoshop store by words in any language and gives their parameters. Then run them with horoshop_call or horoshop_batch.
 
 - `query`: `string`. What to do, in a few words. Empty: the list of groups
 - `group`: `string`. Only this group
@@ -40,42 +44,52 @@ Group `meta`.
 
 ### horoshop_call
 
-*Changes many records, or for good.* Runs one operation. A write shows the plan first: repeat the call with dryRun:false to do it.
+**Запустити будь-який інструмент.** Змінює багато записів одразу або назавжди.
 
-- `op` (required): `string`. Name from horoshop_find
+Runs one operation. A write shows the plan first: repeat the call with dryRun:false to do it.
+
+- `op` (обовʼязково): `string`. Name from horoshop_find
 - `args`: `object`. Arguments of the operation
 - `pick`: `[string]`. Return only these fields, e.g. ["orders.order_id"]
 - `store`: `string`. Store, when there are several
 
 ### horoshop_batch
 
-*Changes many records, or for good.* Runs several operations in one request. Reads run at the same time, writes run in order. After an error the next writes do not run.
+**Запустити кілька інструментів разом.** Змінює багато записів одразу або назавжди.
 
-- `calls` (required): `[{id?: string, op: string, args?: object, each?: any, pick?: [string]}]`. Up to 50 operations
+Runs several operations in one request. Reads run at the same time, writes run in order. After an error the next writes do not run.
+
+- `calls` (обовʼязково): `[{id?: string, op: string, args?: object, each?: any, pick?: [string]}]`. Up to 50 operations
 - `store`: `string`. Store for all operations
 - `return`: `[string]`. Return only the results with these ids
 
-## Stores and access
+## Магазини й доступ
 
-Group `setup`.
+Група `setup`.
 
 ### horoshop_list_stores
 
-*Reads.* The configured stores: name, address and what this server may do there. Never shows logins.
+**Список магазинів.** Читає.
+
+The configured stores: name, address and what this server may do there. Never shows logins.
 
 ### horoshop_check_auth
 
-*Reads.* Checks the public API and the admin panel of a store. Without `store` it checks every store.
+**Перевірити вхід у магазин.** Читає.
+
+Checks the public API and the admin panel of a store. Without `store` it checks every store.
 
 - `store`: `string`. Store name
 
-## Orders
+## Замовлення
 
-Group `orders`. Access: `orders`.
+Група `orders`. Розділ прав: `orders`.
 
 ### horoshop_orders_get
 
-*Reads.* Orders, the newest first. `total_sum` is the money for the goods after discounts, without delivery. `user` is not a customer: group by phone. Empty `analytics` means an unknown source, not a direct visit. Comments and the edit history are in horoshop_admin_order_get.
+**Замовлення.** Читає.
+
+Orders, the newest first. `total_sum` is the money for the goods after discounts, without delivery. `user` is not a customer: group by phone. Empty `analytics` means an unknown source, not a direct visit. Comments and the edit history are in horoshop_admin_order_get.
 
 - `from`: `string`. YYYY-MM-DD, time HH:MM:SS is optional
 - `to`: `string`. YYYY-MM-DD, time HH:MM:SS is optional
@@ -87,38 +101,50 @@ Group `orders`. Access: `orders`.
 
 ### horoshop_orders_get_statuses
 
-*Reads.* The order statuses of this store: id, title, and whether the status counts as a sale.
+**Статуси замовлень.** Читає.
+
+The order statuses of this store: id, title, and whether the status counts as a sale.
 
 ### horoshop_orders_update
 
-*Changes many records, or for good.* Changes the status, the payment mark or the waybill of several orders. Status 4 (cancelled) is final: nobody can return the goods to stock later, so say returnStock with it.
+**Змінити замовлення: статус, оплата, накладна.** Змінює багато записів одразу або назавжди.
 
-- `orders` (required): `[{order_id: int, status?: int, tracking_code?: string, payed?: 0|1}]`. What to change in each order
+Changes the status, the payment mark or the waybill of several orders. Status 4 (cancelled) is final: nobody can return the goods to stock later, so say returnStock with it.
+
+- `orders` (обовʼязково): `[{order_id: int, status?: int, tracking_code?: string, payed?: 0|1}]`. What to change in each order
 - `returnStock`: `bool`. Only with status 4, then required. true: the goods go back on stock
 
 ### horoshop_list_orders
 
-*Reads.* The same as horoshop_orders_get, with the filters in one object.
+**Замовлення, коротко.** Читає.
+
+The same as horoshop_orders_get, with the filters in one object.
 
 - `filters`: `{from?: string, to?: string, ids?: int|[int], status?: int|[int], additionalData?: bool, offset?: int, limit?: int}`. The same as in horoshop_orders_get
 
 ### horoshop_get_order
 
-*Reads.* One order by its number, as in horoshop_orders_get.
+**Одне замовлення.** Читає.
 
-- `order_id` (required): `int`. Order number
+One order by its number, as in horoshop_orders_get.
+
+- `order_id` (обовʼязково): `int`. Order number
 
 ### horoshop_update_order_status
 
-*Changes many records, or for good.* Sets the status of one order. Status 4 (cancelled) is final and needs returnStock.
+**Змінити статус замовлення.** Змінює багато записів одразу або назавжди.
 
-- `order_id` (required): `int`. Order number
-- `status_id` (required): `int`. 1 new, 2 processing, 3 delivered, 4 cancelled, 6 shipped. All of them: horoshop_orders_get_statuses
+Sets the status of one order. Status 4 (cancelled) is final and needs returnStock.
+
+- `order_id` (обовʼязково): `int`. Order number
+- `status_id` (обовʼязково): `int`. 1 new, 2 processing, 3 delivered, 4 cancelled, 6 shipped. All of them: horoshop_orders_get_statuses
 - `returnStock`: `bool`. Only with status 4, then required. true: the goods go back on stock
 
 ### horoshop_admin_order_resolve
 
-*Reads.* The panel addresses an order by a record id that is not the order number. Give one of them, get both. A cancelled order has no readable number.
+**Знайти замовлення за номером.** Читає.
+
+The panel addresses an order by a record id that is not the order number. Give one of them, get both. A cancelled order has no readable number.
 
 - `orderId`: `int`. Order number. Give this or adminId
 - `adminId`: `id`. Record id of the panel. It is not the order number
@@ -127,7 +153,9 @@ Group `orders`. Access: `orders`.
 
 ### horoshop_admin_order_get
 
-*Reads.* Recipient, delivery, payment, comments of the buyer and the manager, lines, totals and status. A cancelled order cannot be opened.
+**Картка замовлення з адмінки.** Читає.
+
+Recipient, delivery, payment, comments of the buyer and the manager, lines, totals and status. A cancelled order cannot be opened.
 
 - `orderId`: `int`. Order number. Give this or adminId
 - `adminId`: `id`. Record id of the panel. It is not the order number
@@ -136,9 +164,11 @@ Group `orders`. Access: `orders`.
 
 ### horoshop_admin_order_update
 
-*Changes.* Changes the recipient, the delivery address, the payment method, the paid mark and the comment of the manager. Lines cannot be changed. No digits in the name. A save makes the login of this server the manager of the order.
+**Змінити картку замовлення.** Змінює.
 
-- `adminId` (required): `id`. Record id of the panel, from horoshop_admin_order_resolve
+Changes the recipient, the delivery address, the payment method, the paid mark and the comment of the manager. Lines cannot be changed. No digits in the name. A save makes the login of this server the manager of the order.
+
+- `adminId` (обовʼязково): `id`. Record id of the panel, from horoshop_admin_order_resolve
 - `name`: `string`. Recipient
 - `phone`: `string`
 - `email`: `string`
@@ -151,11 +181,13 @@ Group `orders`. Access: `orders`.
 
 ### horoshop_admin_order_status_change
 
-*Changes many records, or for good.* The only way to cancel and return the goods to stock. Status 4 is final: it needs returnStock and confirm:true.
+**Змінити статус або скасувати замовлення.** Змінює багато записів одразу або назавжди.
+
+The only way to cancel and return the goods to stock. Status 4 is final: it needs returnStock and confirm:true.
 
 - `orderId`: `int`. Order number. Give this or adminId
 - `adminId`: `id`. Record id of the panel. It is not the order number
-- `status` (required): `int`. 1 new, 2 processing, 6 shipped, 3 delivered, 4 cancelled
+- `status` (обовʼязково): `int`. 1 new, 2 processing, 6 shipped, 3 delivered, 4 cancelled
 - `returnStock`: `bool`. Only with status 4, then required. true: the goods go back on stock
 - `confirm`: `bool`. true to do what cannot be taken back
 - `verifyStock`: `bool`. Default true: count the stock before and after
@@ -165,7 +197,9 @@ Group `orders`. Access: `orders`.
 
 ### horoshop_admin_order_delete
 
-*Deletes.* Deletes one order for good. A live order returns its goods to stock, a cancelled one does not. Needs confirm:true.
+**Видалити замовлення.** Видаляє.
+
+Deletes one order for good. A live order returns its goods to stock, a cancelled one does not. Needs confirm:true.
 
 - `orderId`: `int`. Order number. Give this or adminId
 - `adminId`: `id`. Record id of the panel. It is not the order number
@@ -177,14 +211,18 @@ Group `orders`. Access: `orders`.
 
 ### horoshop_admin_order_print_url
 
-*Reads.* The address of the panel that prints an existing Nova Poshta waybill. Open it in a browser with an admin login. It creates no waybill.
+**Адреса накладної для друку.** Читає.
 
-- `adminIds` (required): `[id]`. Record ids of the panel, not order numbers
-- `format` (required): `marking|marking100x100|html`. marking and marking100x100: labels for the parcel. html: the waybill
+The address of the panel that prints an existing Nova Poshta waybill. Open it in a browser with an admin login. It creates no waybill.
+
+- `adminIds` (обовʼязково): `[id]`. Record ids of the panel, not order numbers
+- `format` (обовʼязково): `marking|marking100x100|html`. marking and marking100x100: labels for the parcel. html: the waybill
 
 ### horoshop_admin_order_status_set
 
-*Changes.* The names and flags of the order statuses. Without id it creates a status. The list: horoshop_orders_get_statuses.
+**Створити або змінити статус у довіднику.** Змінює.
+
+The names and flags of the order statuses. Without id it creates a status. The list: horoshop_orders_get_statuses.
 
 - `id`: `id`. Status id. Omit to create
 - `titles`: `{ua|ru|en|pl|ro: string}`. Title by language. A new status needs ua
@@ -194,7 +232,9 @@ Group `orders`. Access: `orders`.
 
 ### horoshop_admin_reports_dashboard
 
-*Reads.* Orders, money, average check, conversion and top products for any period in one fast request: much faster than reading the orders. Without dates: this week and the week before. Steps without events are left out.
+**Аналітика продажів.** Читає.
+
+Orders, money, average check, conversion and top products for any period in one fast request: much faster than reading the orders. Without dates: this week and the week before. Steps without events are left out.
 
 - `from`: `string`. YYYY-MM-DD
 - `to`: `string`. YYYY-MM-DD. Default: today
@@ -203,13 +243,15 @@ Group `orders`. Access: `orders`.
 - `by`: `hour|day|week|month`. Step of the rows: hour is for one day, month for several months. Default: by the length of the period
 - `top`: `int`. Number of top products. Default 10
 
-## Catalog of the public API
+## Каталог через публічний API
 
-Group `catalog`. Access: `products`.
+Група `catalog`. Розділ прав: `products`.
 
 ### horoshop_catalog_export
 
-*Reads.* Products of the store. Ask only for the fields that you need. `presence` is the availability, `quantity` is not. `price` is the base price, `discount` is a percent. A characteristic is a text, or a text for each language.
+**Товари.** Читає.
+
+Products of the store. Ask only for the fields that you need. `presence` is the availability, `quantity` is not. `price` is the base price, `discount` is a percent. A characteristic is a text, or a text for each language.
 
 - `expr`: `{parent?: string, parentId?: int|[int], article?: string|[string], displayInShowcase?: 0|1}`. Which products. Without it: all
 - `offset`: `int`
@@ -220,7 +262,9 @@ Group `catalog`. Access: `products`.
 
 ### horoshop_catalog_import
 
-*Changes many records, or for good.* Creates products or changes the ones with the same `article`. A new product needs `title` and `parent`, and it is hidden until display_in_showcase:1 and presence. Characteristics are plain texts by the field names of the category template (horoshop_admin_template_schema). Icons go by title, not by id. `quantity` does not change the stock: horoshop_admin_product_stock_set does. New photos delete the old ones of the product: images.override:false keeps them.
+**Створити або змінити товари.** Змінює багато записів одразу або назавжди.
+
+Creates products or changes the ones with the same `article`. A new product needs `title` and `parent`, and it is hidden until display_in_showcase:1 and presence. Characteristics are plain texts by the field names of the category template (horoshop_admin_template_schema). Icons go by title, not by id. `quantity` does not change the stock: horoshop_admin_product_stock_set does. New photos delete the old ones of the product: images.override:false keeps them.
 
 - `products`: `[object]`. e.g. {article, title:{ua,ru}, price, price_old, discount, currency, presence, parent|{id}, description, short_description, seo_title, seo_description, characteristics:{…}, images:{links:[…],override:false}, icons:[…]}
 - `productsFile`: `string`. Absolute path of a JSON file with a list of products, instead of `products`
@@ -228,51 +272,67 @@ Group `catalog`. Access: `products`.
 
 ### horoshop_catalog_process_images
 
-*Changes many records, or for good.* Attaches photos that lie on the FTP in /content/import_images/. Names: <article>@<n>.jpg, <article>@gallery_common@<n>.jpg, <article>@gallery_360@<n>.jpg.
+**Привʼязати фото з FTP.** Змінює багато записів одразу або назавжди.
+
+Attaches photos that lie on the FTP in /content/import_images/. Names: <article>@<n>.jpg, <article>@gallery_common@<n>.jpg, <article>@gallery_360@<n>.jpg.
 
 - `removePrevImages`: `bool`. true deletes the old photos of these products, forever. Needs the access full
 
 ### horoshop_icons_export
 
-*Reads.* The stickers of products: id and title.
+**Стікери товарів.** Читає.
+
+The stickers of products: id and title.
 
 ### horoshop_pages_export
 
-*Reads.* The tree of categories and pages: id, parent, title. Access: `content`.
+**Категорії та сторінки.** Читає. Розділ прав: `content`.
+
+The tree of categories and pages: id, parent, title.
 
 - `parent`: `int`. Only the children of this page id
 
 ### horoshop_product_set_import
 
-*Changes.* Creates sets «bought together» or changes the ones with the same `article`.
+**Створити або змінити комплекти.** Змінює.
 
-- `items` (required): `[{article: string, title: any, products: [string], discountPercent?: number, initialPrice?: number, discountedPrice?: number, currency?: string, enabled?: bool, sortOrder?: int}]`. The sets
+Creates sets «bought together» or changes the ones with the same `article`.
+
+- `items` (обовʼязково): `[{article: string, title: any, products: [string], discountPercent?: number, initialPrice?: number, discountedPrice?: number, currency?: string, enabled?: bool, sortOrder?: int}]`. The sets
 
 ### horoshop_product_set_remove
 
-*Deletes.* Deletes sets by their articles. Never touches products.
+**Видалити комплекти.** Видаляє.
 
-- `articles` (required): `[string]`. Articles of the sets
+Deletes sets by their articles. Never touches products.
+
+- `articles` (обовʼязково): `[string]`. Articles of the sets
 
 ### horoshop_list_products
 
-*Reads.* The same as horoshop_catalog_export, with all parameters in one object.
+**Товари, коротко.** Читає.
+
+The same as horoshop_catalog_export, with all parameters in one object.
 
 - `filters`: `{expr?: {parent?: string, parentId?: int|[int], article?: string|[string], displayInShowcase?: 0|1}, offset?: int, limit?: int, includedParams?: [string], excludedParams?: [string], lite?: bool}`. The same as in horoshop_catalog_export
 
 ### horoshop_get_product
 
-*Reads.* One product by its article, with every field.
+**Один товар.** Читає.
 
-- `product_id` (required): `string`. Article
+One product by its article, with every field.
 
-## Customers
+- `product_id` (обовʼязково): `string`. Article
 
-Group `customers`. Access: `customers`.
+## Покупці
+
+Група `customers`. Розділ прав: `customers`.
 
 ### horoshop_users_export
 
-*Reads.* Registered customers, the newest first. Most buyers order without an account: they are only in the orders.
+**Покупці.** Читає.
+
+Registered customers, the newest first. Most buyers order without an account: they are only in the orders.
 
 - `from`: `string`. Registration date YYYY-MM-DD
 - `to`: `string`. Registration date YYYY-MM-DD
@@ -281,51 +341,69 @@ Group `customers`. Access: `customers`.
 
 ### horoshop_users_import
 
-*Changes.* Creates customers or changes the ones with the same e-mail.
+**Створити або змінити покупців.** Змінює.
 
-- `users` (required): `[object]`. title and email are required. Also phone, country, city, address, note, newsletter_subscription 0|1, discount_card{discount,active,date_limit,status}; B2B: customer_group_id, balance, balance_currency, manager_id, site_link, company, role
+Creates customers or changes the ones with the same e-mail.
+
+- `users` (обовʼязково): `[object]`. title and email are required. Also phone, country, city, address, note, newsletter_subscription 0|1, discount_card{discount,active,date_limit,status}; B2B: customer_group_id, balance, balance_currency, manager_id, site_link, company, role
 
 ### horoshop_customer_groups_export
 
-*Reads.* Customer groups: price level, visible products, payment and delivery methods.
+**Групи покупців.** Читає.
+
+Customer groups: price level, visible products, payment and delivery methods.
 
 ### horoshop_price_levels_export
 
-*Reads.* Price levels: retail, wholesale and others.
+**Типи цін.** Читає.
+
+Price levels: retail, wholesale and others.
 
 ### horoshop_admin_coupons_generate
 
-*Changes.* Makes discount codes in bulk. certificate: a sum of money for one use. coupon: a percent for several uses. The store invents the codes, the answer gives them. The list: horoshop_admin_list entity=coupons.
+**Створити купони або сертифікати.** Змінює.
 
-- `kind` (required): `certificate|coupon`. certificate takes money off, coupon takes a percent off
-- `amount` (required): `number`. Certificate: money. Coupon: percent
-- `count` (required): `int`. How many codes, up to 500000
-- `validUntil` (required): `string`. Last day, YYYY-MM-DD
+Makes discount codes in bulk. certificate: a sum of money for one use. coupon: a percent for several uses. The store invents the codes, the answer gives them. The list: horoshop_admin_list entity=coupons.
+
+- `kind` (обовʼязково): `certificate|coupon`. certificate takes money off, coupon takes a percent off
+- `amount` (обовʼязково): `number`. Certificate: money. Coupon: percent
+- `count` (обовʼязково): `int`. How many codes, up to 500000
+- `validUntil` (обовʼязково): `string`. Last day, YYYY-MM-DD
 - `usesPerCoupon`: `int`. Only for coupon. Default 100
 
-## Cart, delivery and payment
+## Оплата, доставка, валюти
 
-Group `checkout`. Access: `settings`.
+Група `checkout`. Розділ прав: `settings`.
 
 ### horoshop_payment_export
 
-*Reads.* The payment methods of the store. The ids are `payment_type.id` of the orders.
+**Способи оплати магазину.** Читає.
+
+The payment methods of the store. The ids are `payment_type.id` of the orders.
 
 ### horoshop_payment_methods
 
-*Reads.* The payment systems that Horoshop supports: LiqPay, WayForPay, monobank and others.
+**Платіжні системи.** Читає.
+
+The payment systems that Horoshop supports: LiqPay, WayForPay, monobank and others.
 
 ### horoshop_delivery_export
 
-*Reads.* The delivery methods of the store: price rules and allowed payment methods. The ids are `delivery_type.id` of the orders.
+**Способи доставки магазину.** Читає.
+
+The delivery methods of the store: price rules and allowed payment methods. The ids are `delivery_type.id` of the orders.
 
 ### horoshop_delivery_types
 
-*Reads.* The delivery types that Horoshop supports.
+**Види доставки.** Читає.
+
+The delivery types that Horoshop supports.
 
 ### horoshop_currency_export
 
-*Reads.* Currencies and exchange rates.
+**Валюти.** Читає.
+
+Currencies and exchange rates.
 
 - `iso`: `[string]`. Codes, e.g. UAH, USD
 - `ids`: `[int]`. Currency ids
@@ -333,77 +411,97 @@ Group `checkout`. Access: `settings`.
 
 ### horoshop_admin_checkout_option_set
 
-*Changes.* Shows or hides one way to pay or to deliver at the checkout, and changes its name. The ids: horoshop_payment_export and horoshop_delivery_export. A new one: horoshop_admin_record_save with the entity payment_methods or delivery_methods and the id addnew.
+**Увімкнути або вимкнути оплату чи доставку.** Змінює.
 
-- `kind` (required): `payment|delivery`. What the id is
-- `id` (required): `id`. From the export of the same kind
+Shows or hides one way to pay or to deliver at the checkout, and changes its name. The ids: horoshop_payment_export and horoshop_delivery_export. A new one: horoshop_admin_record_save with the entity payment_methods or delivery_methods and the id addnew.
+
+- `kind` (обовʼязково): `payment|delivery`. What the id is
+- `id` (обовʼязково): `id`. From the export of the same kind
 - `enabled`: `bool`. Buyers see it
 - `titles`: `{ua|ru|en|pl|ro: string}`. Name by language
 
-## Webhooks
+## Вебхуки
 
-Group `webhooks`. Access: `settings`.
+Група `webhooks`. Розділ прав: `settings`.
 
 ### horoshop_hooks_subscribe
 
-*Changes.* The store sends each event to your address. Up to 5 addresses for one event. Delivery takes about 5 minutes. Needs the plan Pro or higher.
+**Надсилати події магазину на іншу адресу.** Змінює.
 
-- `event` (required): `order_created|order_paid|order_update|user_signup|user_update|request_call_me|comments_created`. What the store tells about
-- `target_url` (required): `string`. Your https address
+The store sends each event to your address. Up to 5 addresses for one event. Delivery takes about 5 minutes. Needs the plan Pro or higher.
+
+- `event` (обовʼязково): `order_created|order_paid|order_update|user_signup|user_update|request_call_me|comments_created`. What the store tells about
+- `target_url` (обовʼязково): `string`. Your https address
 
 ### horoshop_hooks_unsubscribe
 
-*Deletes.* Removes one webhook. The list of webhooks: horoshop_admin_list with entity webhook_subscribers. Access: `settings`, `orders`, `customers`.
+**Прибрати вебхук.** Видаляє. Розділ прав: `settings`, `orders`, `customers`.
 
-- `id` (required): `int`. Id of the subscription
-- `target_url` (required): `string`. Its address
+Removes one webhook. The list of webhooks: horoshop_admin_list with entity webhook_subscribers.
 
-## Storefront
+- `id` (обовʼязково): `int`. Id of the subscription
+- `target_url` (обовʼязково): `string`. Its address
 
-Group `storefront`. Access: `orders`.
+## Тестовий кошик на вітрині
+
+Група `storefront`. Розділ прав: `orders`.
 
 ### horoshop_cart_get
 
-*Reads.* The cart of the signed-in panel user, not of a buyer: lines with hashes, sum, discount and coupon. For checks of prices and promotions.
+**Тестовий кошик.** Читає.
+
+The cart of the signed-in panel user, not of a buyer: lines with hashes, sum, discount and coupon. For checks of prices and promotions.
 
 ### horoshop_cart_add
 
-*Changes.* Adds to the cart of the signed-in panel user at once. No order is made.
+**Додати товар у тестовий кошик.** Змінює.
 
-- `product` (required): `id`. Article, or product id. Only digits: the id
+Adds to the cart of the signed-in panel user at once. No order is made.
+
+- `product` (обовʼязково): `id`. Article, or product id. Only digits: the id
 - `quantity`: `int`. Default 1
 - `type`: `string`. Default product
 
 ### horoshop_cart_set_quantity
 
-*Changes.* Sets the quantity of one line of the test cart at once.
+**Кількість у тестовому кошику.** Змінює.
 
-- `hash` (required): `string`. Hash of a line, from horoshop_cart_get
-- `quantity` (required): `int`. 1 or more
+Sets the quantity of one line of the test cart at once.
+
+- `hash` (обовʼязково): `string`. Hash of a line, from horoshop_cart_get
+- `quantity` (обовʼязково): `int`. 1 or more
 
 ### horoshop_cart_remove
 
-*Changes.* Removes one line of the test cart at once.
+**Прибрати товар з тестового кошика.** Змінює.
 
-- `hash` (required): `string`. Hash of a line, from horoshop_cart_get
+Removes one line of the test cart at once.
+
+- `hash` (обовʼязково): `string`. Hash of a line, from horoshop_cart_get
 
 ### horoshop_cart_apply_coupon
 
-*Changes.* Applies a coupon code to the test cart at once and says whether it works and why not.
+**Перевірити купон у тестовому кошику.** Змінює.
 
-- `code` (required): `string`. Coupon or gift card
+Applies a coupon code to the test cart at once and says whether it works and why not.
+
+- `code` (обовʼязково): `string`. Coupon or gift card
 
 ### horoshop_checkout_inspect
 
-*Reads.* Delivery and payment options and the form fields that a buyer sees for the test cart. An empty cart has no checkout.
+**Що пропонує оформлення замовлення.** Читає.
 
-## Settings of the store
+Delivery and payment options and the form fields that a buyer sees for the test cart. An empty cart has no checkout.
 
-Group `settings`. Access: `settings`.
+## Налаштування магазину
+
+Група `settings`. Розділ прав: `settings`.
 
 ### horoshop_admin_settings_get
 
-*Reads.* The settings of the store by section, by name, or by a search in the settings page of the panel.
+**Налаштування магазину.** Читає.
+
+The settings of the store by section, by name, or by a search in the settings page of the panel.
 
 - `section`: `tracking|checkout|catalog|brand|social|info|prro`. Default: every section
 - `keys`: `[string]`. Names, e.g. ["showCouponCode"]
@@ -415,7 +513,9 @@ Group `settings`. Access: `settings`.
 
 ### horoshop_admin_settings_checkout
 
-*Changes.* Changes the order form. Without parameters it shows the values.
+**Змінити налаштування оформлення.** Змінює.
+
+Changes the order form. Without parameters it shows the values.
 
 - `showEmail`: `bool`. Show the e-mail field
 - `requireEmail`: `bool`. The e-mail is required
@@ -435,7 +535,9 @@ Group `settings`. Access: `settings`.
 
 ### horoshop_admin_settings_catalog
 
-*Changes.* Changes how the catalog and the product cards work. Without parameters it shows the values.
+**Змінити налаштування каталогу.** Змінює.
+
+Changes how the catalog and the product cards work. Without parameters it shows the values.
 
 - `groupModifications`: `bool`. Group products by variants
 - `useGeneratedTitle`: `bool`. Make titles for variants
@@ -464,7 +566,9 @@ Group `settings`. Access: `settings`.
 
 ### horoshop_admin_settings_brand
 
-*Changes.* Changes the name, the slogan, the text about the store, the time zone. Without parameters it shows the values.
+**Змінити назву й тексти магазину.** Змінює.
+
+Changes the name, the slogan, the text about the store, the time zone. Without parameters it shows the values.
 
 - `siteName`: `string`. Store name
 - `headerSite`: `string`. Common part of page titles
@@ -482,7 +586,9 @@ Group `settings`. Access: `settings`.
 
 ### horoshop_admin_store_info_set
 
-*Changes.* Changes the address, the working hours and the tabs of the product page: delivery, payment, return, warranty.
+**Змінити адресу, графік і вкладки товару.** Змінює.
+
+Changes the address, the working hours and the tabs of the product page: delivery, payment, return, warranty.
 
 - `siteName`: `string`. Store name
 - `address`: `string`. Address
@@ -496,7 +602,9 @@ Group `settings`. Access: `settings`.
 
 ### horoshop_admin_settings_social_auth
 
-*Changes.* Turns the sign-in buttons on or off. Without parameters it shows the values.
+**Змінити вхід через соцмережі.** Змінює.
+
+Turns the sign-in buttons on or off. Without parameters it shows the values.
 
 - `facebookAuth`: `bool`. Sign in with Facebook
 - `googleAuth`: `bool`. Sign in with Google
@@ -504,7 +612,9 @@ Group `settings`. Access: `settings`.
 
 ### horoshop_admin_settings_tracking
 
-*Changes.* Changes the code that stands on every page. A new value replaces the whole text. Without parameters it shows the values.
+**Змінити скрипти магазину.** Змінює.
+
+Changes the code that stands on every page. A new value replaces the whole text. Without parameters it shows the values.
 
 - `scriptOnTop`: `string`. Code after the tag <body> on every page
 - `scriptOnBottom`: `string`. Code before </body>
@@ -513,11 +623,15 @@ Group `settings`. Access: `settings`.
 
 ### horoshop_admin_prro_get
 
-*Reads.* The settings of Checkbox (ПРРО). Keys are hidden.
+**Налаштування ПРРО.** Читає.
+
+The settings of Checkbox (ПРРО). Keys are hidden.
 
 ### horoshop_admin_prro_set
 
-*Changes.* Changes the settings of Checkbox (ПРРО). Keys never come back in the answer.
+**Змінити налаштування ПРРО.** Змінює.
+
+Changes the settings of Checkbox (ПРРО). Keys never come back in the answer.
 
 - `enabled`: `bool`. Fiscal receipts on
 - `automaticReceipts`: `bool`. Make receipts automatically
@@ -539,22 +653,28 @@ Group `settings`. Access: `settings`.
 
 ### horoshop_admin_store_contacts
 
-*Changes.* Reads the contacts of the header and of the contacts page. With contacts it replaces all rows of one language, so send the full list. Other languages stay.
+**Змінити телефони й месенджери.** Змінює.
+
+Reads the contacts of the header and of the contacts page. With contacts it replaces all rows of one language, so send the full list. Other languages stay.
 
 - `contacts`: `[{type: phone|viber|telegram|whatsapp|email|skype|raw, value: string, display?: string, icon?: auto|ks|vodafone|life|phone}]`. The full new list. Omit to read
 - `lang`: `ua|ru|en|pl|ro`. Default: the main one
 
 ### horoshop_admin_tracking_get
 
-*Reads.* Google Tag (GA4, Ads), GTM, Meta Pixel, TikTok, eSputnik, Binotel: on or off, the id, the place in the page. Finds services without an id and ids of a wrong form. Free code is in horoshop_admin_settings_tracking.
+**Сервіси аналітики.** Читає.
+
+Google Tag (GA4, Ads), GTM, Meta Pixel, TikTok, eSputnik, Binotel: on or off, the id, the place in the page. Finds services without an id and ids of a wrong form. Free code is in horoshop_admin_settings_tracking.
 
 - `onlyEnabled`: `bool`. Default false
 
 ### horoshop_admin_tracking_set
 
-*Changes.* Turns a service on or off and sets its id. Warns when the id has a wrong form. Does not turn on a service that needs an id and has none.
+**Налаштувати сервіс аналітики.** Змінює.
 
-- `service` (required): `string`. Name or id: GA4, Google Ads, GTM head, GTM noscript, Facebook Pixel, TikTok, eSputnik, Binotel
+Turns a service on or off and sets its id. Warns when the id has a wrong form. Does not turn on a service that needs an id and has none.
+
+- `service` (обовʼязково): `string`. Name or id: GA4, Google Ads, GTM head, GTM noscript, Facebook Pixel, TikTok, eSputnik, Binotel
 - `enabled`: `bool`. The code is on the site
 - `identifier`: `string`. G-…, GTM-…, AW-…, the number of the pixel. Empty text clears it
 - `position`: `head|after_body|body_end|1|2|3`. Place of the code in the page
@@ -562,15 +682,19 @@ Group `settings`. Access: `settings`.
 
 ## SEO
 
-Group `seo`. Access: `content`.
+Група `seo`. Розділ прав: `content`.
 
 ### horoshop_admin_seo_settings_get
 
-*Reads.* Pagination, canonical and breadcrumbs.
+**SEO-перемикачі.** Читає.
+
+Pagination, canonical and breadcrumbs.
 
 ### horoshop_admin_seo_settings_set
 
-*Changes.* Changes the pagination, the canonical and the breadcrumbs of the whole store.
+**Змінити SEO-перемикачі.** Змінює.
+
+Changes the pagination, the canonical and the breadcrumbs of the whole store.
 
 - `paginationCanonicalFirstPage`: `bool`. Canonical of page 2, 3… leads to page 1
 - `paginationNoindex`: `bool`. noindex on page 2, 3…
@@ -580,19 +704,27 @@ Group `seo`. Access: `content`.
 
 ### horoshop_admin_robots_get
 
-*Reads.* The robots.txt that search engines get. Horoshop makes it itself, nobody can edit it.
+**Файл robots.txt.** Читає.
+
+The robots.txt that search engines get. Horoshop makes it itself, nobody can edit it.
 
 ### horoshop_admin_sitemap_status
 
-*Reads.* The parts of sitemap.xml: how many addresses each one has and when it was made.
+**Стан карти сайту.** Читає.
+
+The parts of sitemap.xml: how many addresses each one has and when it was made.
 
 ### horoshop_admin_sitemap_regenerate
 
-*Changes.* Asks Horoshop to build sitemap.xml now, for example after an import of products. Changes no data.
+**Оновити карту сайту.** Змінює.
+
+Asks Horoshop to build sitemap.xml now, for example after an import of products. Changes no data.
 
 ### horoshop_admin_redirect_list
 
-*Reads.* The 301 redirects: id, old address, new address. `problems` names loops, doubles and redirects that hide a live page. Redirects that only add the last slash are counted, slashes:true lists them.
+**Список редиректів.** Читає.
+
+The 301 redirects: id, old address, new address. `problems` names loops, doubles and redirects that hide a live page. Redirects that only add the last slash are counted, slashes:true lists them.
 
 - `search`: `string`. A part of the old address, the new address or the title
 - `slashes`: `bool`. Also /page → /page/
@@ -602,9 +734,11 @@ Group `seo`. Access: `content`.
 
 ### horoshop_admin_redirect_create
 
-*Changes.* An old address leads to a page of this store with a 301. The whole address counts: /old and /old/ are two redirects, a query too. Capital letters do not matter. Refuses an address that a live page or another redirect has.
+**Створити редирект.** Змінює.
 
-- `uri` (required): `string`. The old address
+An old address leads to a page of this store with a 301. The whole address counts: /old and /old/ are two redirects, a query too. Capital letters do not matter. Refuses an address that a live page or another redirect has.
+
+- `uri` (обовʼязково): `string`. The old address
 - `to`: `string`. Address of the page it leads to
 - `handler`: `id`. Instead of `to`, with record: pages (also categories), products, blog, brands, filter_presets
 - `record`: `id`. Id of the page, product…
@@ -612,9 +746,11 @@ Group `seo`. Access: `content`.
 
 ### horoshop_admin_redirect_update
 
-*Changes.* Changes the old address or the target of a redirect. A new target gives a new id.
+**Змінити редирект.** Змінює.
 
-- `id` (required): `id`. From horoshop_admin_redirect_list
+Changes the old address or the target of a redirect. A new target gives a new id.
+
+- `id` (обовʼязково): `id`. From horoshop_admin_redirect_list
 - `from`: `string`. New old address
 - `to`: `string`. Address of the page it leads to
 - `handler`: `id`. Instead of `to`, with record: pages (also categories), products, blog, brands, filter_presets
@@ -623,7 +759,9 @@ Group `seo`. Access: `content`.
 
 ### horoshop_admin_redirect_bulk_create
 
-*Changes.* Creates redirects from a list or a file, for example after a move from another platform. The dry run names every conflict. A conflict stops the whole call unless skipConflicts or force.
+**Створити багато редиректів.** Змінює.
+
+Creates redirects from a list or a file, for example after a move from another platform. The dry run names every conflict. A conflict stops the whole call unless skipConflicts or force.
 
 - `redirects`: `[{from: string, to?: string, handler?: id, record?: id}]`. The pairs
 - `csvFile`: `string`. Absolute path: old,new in each line; comma, semicolon or tab
@@ -633,32 +771,40 @@ Group `seo`. Access: `content`.
 
 ### horoshop_admin_redirect_generate_slashes
 
-*Changes.* The generator of the panel for whole sections: type 2 makes /page → /page/ (the usual one, without it /page gives 404), type 1 the other way. It can give existing redirects a new id. The answer shows the difference.
+**Редиректи для останнього слеша.** Змінює.
 
-- `handlers` (required): `[id]`. pages, products, blog, brands, filter_presets, files
-- `type` (required): `1|2`. 2: /page → /page/. 1: /page/ → /page
+The generator of the panel for whole sections: type 2 makes /page → /page/ (the usual one, without it /page gives 404), type 1 the other way. It can give existing redirects a new id. The answer shows the difference.
+
+- `handlers` (обовʼязково): `[id]`. pages, products, blog, brands, filter_presets, files
+- `type` (обовʼязково): `1|2`. 2: /page → /page/. 1: /page/ → /page
 - `keepEmpty`: `bool`. Keep the rows with an empty address that it leaves
 
 ### horoshop_admin_redirect_delete
 
-*Deletes.* The old addresses give 404 after that.
+**Видалити редиректи.** Видаляє.
+
+The old addresses give 404 after that.
 
 - `id`: `id`. Redirect id
 - `ids`: `[id]`. Several ids
 
-## Design
+## Дизайн
 
-Group `design`. Access: `design`.
+Група `design`. Розділ прав: `design`.
 
 ### horoshop_admin_design_get
 
-*Reads.* The settings of the theme: colours, fonts, buttons, blocks of the home page, header, footer. Without section it lists the sections. A value {source: db, field_name} lives in the store settings.
+**Налаштування дизайну.** Читає.
+
+The settings of the theme: colours, fonts, buttons, blocks of the home page, header, footer. Without section it lists the sections. A value {source: db, field_name} lives in the store settings.
 
 - `section`: `string`. common, header, footer, homepage, catalog, product, mobile… or deeper: common.style.button
 
 ### horoshop_admin_design_set
 
-*Changes.* Writes settings of the design. values: full paths from horoshop_admin_design_options. Or a patch for one section: groups are merged, values and lists are replaced. The store builds its styles itself. A change can be taken back with horoshop_admin_design_rollback.
+**Змінити дизайн.** Змінює.
+
+Writes settings of the design. values: full paths from horoshop_admin_design_options. Or a patch for one section: groups are merged, values and lists are replaced. The store builds its styles itself. A change can be taken back with horoshop_admin_design_rollback.
 
 - `values`: `object`. {"common.style.button.special.background":"#0a7"}
 - `section`: `string`. Or a section: common.style
@@ -667,23 +813,31 @@ Group `design`. Access: `design`.
 
 ### horoshop_admin_design_history
 
-*Reads.* The last changes of the design settings with their ids and dates. canTakeBack: horoshop_admin_design_rollback can return the values from before this change.
+**Історія змін дизайну.** Читає.
+
+The last changes of the design settings with their ids and dates. canTakeBack: horoshop_admin_design_rollback can return the values from before this change.
 
 - `limit`: `int`. Default 20
 
 ### horoshop_admin_design_rollback
 
-*Changes.* Takes one change of this server back, by its changeId: the settings and the banners that it touched. Later changes in other places stay. To do the change again, take the new changeId back.
+**Повернути дизайн, який був.** Змінює.
 
-- `id` (required): `int`. Id of the change
+Takes one change of this server back, by its changeId: the settings and the banners that it touched. Later changes in other places stay. To do the change again, take the new changeId back.
+
+- `id` (обовʼязково): `int`. Id of the change
 
 ### horoshop_admin_css_get
 
-*Reads.* The CSS that the owner added, for computers and for phones. available:false means that this store or this login has no CSS editor: the CSS is not known, not empty.
+**Власний CSS магазину.** Читає.
+
+The CSS that the owner added, for computers and for phones. available:false means that this store or this login has no CSS editor: the CSS is not known, not empty.
 
 ### horoshop_admin_css_set
 
-*Changes.* Replaces the CSS for computers or for phones. The side that you do not give stays. Checks brackets and quotes first. Read it before: a value replaces the whole text.
+**Змінити власний CSS.** Змінює.
+
+Replaces the CSS for computers or for phones. The side that you do not give stays. Checks brackets and quotes first. Read it before: a value replaces the whole text.
 
 - `desktop`: `string`. Full CSS for computers
 - `mobile`: `string`. Full CSS for phones
@@ -691,7 +845,9 @@ Group `design`. Access: `design`.
 
 ### horoshop_admin_design_options
 
-*Reads.* Every setting that the design editor of the panel can change: its path, its name, the value now, the allowed values. Write it with horoshop_admin_design_set values={path: value}. Without search and section it counts the settings of each part.
+**Які налаштування дизайну є.** Читає.
+
+Every setting that the design editor of the panel can change: its path, its name, the value now, the allowed values. Write it with horoshop_admin_design_set values={path: value}. Without search and section it counts the settings of each part.
 
 - `search`: `string`. What to change: колір кнопки купити, шрифт, font
 - `section`: `string`. Only this part: header, mobile.catalog, common.style
@@ -699,16 +855,20 @@ Group `design`. Access: `design`.
 
 ### horoshop_admin_design_blocks
 
-*Reads.* Which blocks stand on a page and in which order, on a computer and on a phone. on:false = hidden, unused = the design has it and the page does not show it. The settings of a block: horoshop_admin_design_options section=<settings>.<block>.
+**Блоки сторінки.** Читає.
+
+Which blocks stand on a page and in which order, on a computer and on a phone. on:false = hidden, unused = the design has it and the page does not show it. The settings of a block: horoshop_admin_design_options section=<settings>.<block>.
 
 - `page`: `home|header|menu|footer|catalog|categories|product|brands|favorites`. Default home. menu is only on phones, footer only on computers
 - `device`: `computer|phone`. Default both
 
 ### horoshop_admin_design_block_move
 
-*Changes.* Puts one block of a page before or after another one, or in another part of the page, and turns it on or off. On computers and phones together, if device does not say more. horoshop_admin_design_rollback takes it back.
+**Перемістити або сховати блок.** Змінює.
 
-- `block` (required): `string`. Block from horoshop_admin_design_blocks: brands
+Puts one block of a page before or after another one, or in another part of the page, and turns it on or off. On computers and phones together, if device does not say more. horoshop_admin_design_rollback takes it back.
+
+- `block` (обовʼязково): `string`. Block from horoshop_admin_design_blocks: brands
 - `page`: `home|header|menu|footer|catalog|categories|product|brands|favorites`. Default home
 - `before`: `string`. Block that comes after it
 - `after`: `string`. Or the block over it
@@ -718,7 +878,9 @@ Group `design`. Access: `design`.
 
 ### horoshop_admin_banner_place_set
 
-*Changes.* A place on the home page where banners stand: how many in a row, the height, what is over it. Without section it makes a new place, then fill it with horoshop_admin_banner_create. A new form also changes the banners in it. horoshop_admin_design_rollback takes it back. Access: `design`, `content`.
+**Створити або змінити місце для банерів.** Змінює. Розділ прав: `design`, `content`.
+
+A place on the home page where banners stand: how many in a row, the height, what is over it. Without section it makes a new place, then fill it with horoshop_admin_banner_create. A new form also changes the banners in it. horoshop_admin_design_rollback takes it back.
 
 - `section`: `string`. Place from horoshop_admin_banners. Leave it out to make a new one
 - `form`: `block|2x|3x|4x|blockplus|cover|wideblock|wide2x|wide3x|wide4x`. block: one picture, several change each other. 2x, 3x, 4x: so many side by side. blockplus: a big one and two small ones. cover, wide…: from edge to edge of the screen
@@ -734,7 +896,9 @@ Group `design`. Access: `design`.
 
 ### horoshop_admin_design_gallery
 
-*Reads.* Searches the ready designs that fit this store: number, name, demo shop, picture of the home page. Also says which design the store has. Without a filter it lists the categories, colours and styles. horoshop_admin_design_apply installs one.
+**Готові дизайни.** Читає.
+
+Searches the ready designs that fit this store: number, name, demo shop, picture of the home page. Also says which design the store has. Without a filter it lists the categories, colours and styles. horoshop_admin_design_apply installs one.
 
 - `search`: `string`. Number or a part of the name
 - `category`: `string`. What the shop sells: Одяг і взуття
@@ -744,28 +908,36 @@ Group `design`. Access: `design`.
 
 ### horoshop_admin_design_apply
 
-*Changes many records, or for good.* Puts a design of the gallery on the store: colours, fonts, header, footer, blocks of the pages. Products, texts and the store's own CSS stay. Buyers see it at once. The banners of the store stay on in the places that the new design has. horoshop_admin_design_rollback with the changeId returns the old look and the banners. Access: `design`, `content`.
+**Встановити готовий дизайн.** Змінює багато записів одразу або назавжди. Розділ прав: `design`, `content`.
 
-- `design` (required): `id`. Number or name from horoshop_admin_design_gallery
+Puts a design of the gallery on the store: colours, fonts, header, footer, blocks of the pages. Products, texts and the store's own CSS stay. Buyers see it at once. The banners of the store stay on in the places that the new design has. horoshop_admin_design_rollback with the changeId returns the old look and the banners.
+
+- `design` (обовʼязково): `id`. Number or name from horoshop_admin_design_gallery
 - `keepBanners`: `bool`. Default true. false: as in the panel, the banners go off and empty ones of the right size take their places
 
-## Any record of the admin panel
+## Будь-який запис адмінки
 
-Group `records`.
+Група `records`.
 
 ### horoshop_admin_login_check
 
-*Reads.* Checks that the admin panel accepts the login of this store.
+**Перевірити вхід в адмінку.** Читає.
+
+Checks that the admin panel accepts the login of this store.
 
 ### horoshop_admin_entities
 
-*Reads.* Every kind of record in the admin panel, with its name for `entity`.
+**Види записів адмінки.** Читає.
+
+Every kind of record in the admin panel, with its name for `entity`.
 
 ### horoshop_admin_list
 
-*Reads.* A list of the admin panel: search, filters by column, any page. The store does the filtering, so a search in thousands of rows is fast.
+**Будь-який список адмінки.** Читає.
 
-- `entity` (required): `id`. Name or number from horoshop_admin_entities, e.g. coupons, brands, pages, products
+A list of the admin panel: search, filters by column, any page. The store does the filtering, so a search in thousands of rows is fast.
+
+- `entity` (обовʼязково): `id`. Name or number from horoshop_admin_entities, e.g. coupons, brands, pages, products
 - `search`: `string`. A part of the text
 - `searchColumn`: `string`. Column of the search: its title. Default: the first text column
 - `filters`: `object`. Column title → value. A list for choices, «10..20» for numbers, «2026-12-01..2026-12-31» for dates
@@ -779,20 +951,24 @@ Group `records`.
 
 ### horoshop_admin_record_get
 
-*Reads.* The fields of one record: exact field names for horoshop_admin_record_save. Empty fields are only counted. Ask for a part of a big form with `fields`.
+**Будь-який запис адмінки.** Читає.
 
-- `entity` (required): `id`. Name or number from horoshop_admin_entities, e.g. coupons, brands, pages, products
-- `id` (required): `id`. Record id, or addnew for an empty form
+The fields of one record: exact field names for horoshop_admin_record_save. Empty fields are only counted. Ask for a part of a big form with `fields`.
+
+- `entity` (обовʼязково): `id`. Name or number from horoshop_admin_entities, e.g. coupons, brands, pages, products
+- `id` (обовʼязково): `id`. Record id, or addnew for an empty form
 - `parent`: `id`. Page id, for a new page or article
 - `fields`: `[string]`. Only the fields whose name has one of these parts, e.g. seo_title
 - `options`: `bool`. Add every choice of the select fields
 
 ### horoshop_admin_record_save
 
-*Changes.* Sets any fields of any record. Shows «from → to» first. After the save it reads the record again and says what the store did not keep.
+**Створити або змінити будь-який запис.** Змінює.
 
-- `entity` (required): `id`. Name or number from horoshop_admin_entities, e.g. coupons, brands, pages, products
-- `id` (required): `id`. Record id, or addnew to create
+Sets any fields of any record. Shows «from → to» first. After the save it reads the record again and says what the store did not keep.
+
+- `entity` (обовʼязково): `id`. Name or number from horoshop_admin_entities, e.g. coupons, brands, pages, products
+- `id` (обовʼязково): `id`. Record id, or addnew to create
 - `set`: `object`. Exact field name → new value, e.g. {"names[i18n][3][seo_title]":"…"}. 3 ua, 1 ru, 4 en, 5 pl, 6 ro
 - `append`: `object`. Field name → text to add at the end
 - `prepend`: `object`. Field name → text to add at the start
@@ -803,20 +979,24 @@ Group `records`.
 
 ### horoshop_admin_record_delete
 
-*Deletes.* Deletes records forever. Check the plan: it shows what goes away.
+**Видалити будь-які записи.** Видаляє.
 
-- `entity` (required): `id`. Name or number from horoshop_admin_entities, e.g. coupons, brands, pages, products
-- `ids` (required): `[id]`. Record ids
+Deletes records forever. Check the plan: it shows what goes away.
+
+- `entity` (обовʼязково): `id`. Name or number from horoshop_admin_entities, e.g. coupons, brands, pages, products
+- `ids` (обовʼязково): `[id]`. Record ids
 - `parent`: `id`. Page id, when the records are in a tree. Found by itself for pages and articles
 - `withModifications`: `bool`. Products: delete their variants too
 
-## Products in the admin panel
+## Товари в адмінці
 
-Group `products`. Access: `products`.
+Група `products`. Розділ прав: `products`.
 
 ### horoshop_admin_product_stock_set
 
-*Changes.* Sets the warehouse stock of one product by a warehouse document. `quantity` is safe to repeat, `delta` moves it again each time. catalog_import cannot set stock.
+**Змінити залишки на складі.** Змінює.
+
+Sets the warehouse stock of one product by a warehouse document. `quantity` is safe to repeat, `delta` moves it again each time. catalog_import cannot set stock.
 
 - `article`: `string`. Exact article
 - `productId`: `id`. Record id, instead of article
@@ -826,7 +1006,9 @@ Group `products`. Access: `products`.
 
 ### horoshop_admin_products_price_set
 
-*Changes many records, or for good.* Prices by article: `items`, or `articles` with mode absolute|percent|amount. Over 50 products needs confirmProductCount, a change over 50 % needs confirmBigChange. Gives `rollback`.
+**Змінити ціни багатьох товарів.** Змінює багато записів одразу або назавжди.
+
+Prices by article: `items`, or `articles` with mode absolute|percent|amount. Over 50 products needs confirmProductCount, a change over 50 % needs confirmBigChange. Gives `rollback`.
 
 - `articles`: `[string]`. Articles, exact
 - `items`: `[{article: string, price?: number, priceOld?: number}]`. A price for each article
@@ -845,11 +1027,13 @@ Group `products`. Access: `products`.
 
 ### horoshop_admin_products_group_edit
 
-*Changes.* The group actions of the product list: show or hide, presence, sticker, countdown, marketplace, copy. `copy` creates products with the article copy_….
+**Змінити багато товарів разом.** Змінює.
+
+The group actions of the product list: show or hide, presence, sticker, countdown, marketplace, copy. `copy` creates products with the article copy_….
 
 - `articles`: `[string]`. Articles, exact
 - `productIds`: `[id]`. Record ids, instead of or with articles
-- `operation` (required): `display|presence|icons|countdown|marketplace|copy`. What to change. The other parameters name their operation
+- `operation` (обовʼязково): `display|presence|icons|countdown|marketplace|copy`. What to change. The other parameters name their operation
 - `value`: `bool`. display: show. icons, marketplace: add or remove
 - `presence`: `id`. Status title or id
 - `icon`: `id`. Sticker title or id
@@ -862,31 +1046,39 @@ Group `products`. Access: `products`.
 
 ### horoshop_admin_products_merge
 
-*Changes many records, or for good.* The other products become variants of `main`. The panel has no way to split them again.
+**Обʼєднати товари в один з варіантами.** Змінює багато записів одразу або назавжди.
+
+The other products become variants of `main`. The panel has no way to split them again.
 
 - `articles`: `[string]`. Articles, exact
 - `productIds`: `[id]`. Record ids, instead of or with articles
-- `main` (required): `id`. Article or id of the product that stays
+- `main` (обовʼязково): `id`. Article or id of the product that stays
 
 ### horoshop_admin_export_characteristics
 
-*Reads.* Makes an .xlsx with the characteristics of one product template and gives its link. A new file each time.
+**Характеристики в Excel.** Читає.
 
-- `templateId` (required): `id`. From horoshop_admin_list entity data_templates
+Makes an .xlsx with the characteristics of one product template and gives its link. A new file each time.
+
+- `templateId` (обовʼязково): `id`. From horoshop_admin_list entity data_templates
 
 ### horoshop_admin_price_import_parse
 
-*Reads.* Reads a price file by address: its columns, sample rows, where each column would go, the settings and the suppliers. Changes nothing.
+**Прочитати прайс постачальника.** Читає.
 
-- `url` (required): `string`. Address of the price file (xlsx, xls, csv, xml). The store downloads it, so it must be public
+Reads a price file by address: its columns, sample rows, where each column would go, the settings and the suppliers. Changes nothing.
+
+- `url` (обовʼязково): `string`. Address of the price file (xlsx, xls, csv, xml). The store downloads it, so it must be public
 - `targetSearch`: `string`. Show the fields of a product with these letters
 - `sampleRows`: `int`. Default 5
 
 ### horoshop_admin_price_import_run
 
-*Changes many records, or for good.* Imports a price file into the catalog. Look first with price_import_parse. By default new products are created and existing ones updated.
+**Імпортувати прайс постачальника.** Змінює багато записів одразу або назавжди.
 
-- `url` (required): `string`. Address of the price file (xlsx, xls, csv, xml). The store downloads it, so it must be public
+Imports a price file into the catalog. Look first with price_import_parse. By default new products are created and existing ones updated.
+
+- `url` (обовʼязково): `string`. Address of the price file (xlsx, xls, csv, xml). The store downloads it, so it must be public
 - `columns`: `[any]`. One target for each column of the file: a field name or value from parse, null to skip. Default: by the headers
 - `settings`: `object`. new, exist, missed, images: values from parse. «doNothing» means: create, update, leave. imageAppend keeps the old photos
 - `supplierId`: `id`. Default: the first one
@@ -897,49 +1089,61 @@ Group `products`. Access: `products`.
 
 ### horoshop_admin_import_images
 
-*Changes many records, or for good.* Adds photos to products by file names: ART.jpg, ART@2.jpg, ART@gallery_common@1.jpg. With keepExistingGallery:false the old photos are removed.
+**Завантажити фото за артикулами.** Змінює багато записів одразу або назавжди.
+
+Adds photos to products by file names: ART.jpg, ART@2.jpg, ART@gallery_common@1.jpg. With keepExistingGallery:false the old photos are removed.
 
 - `files`: `[string]`. Absolute paths
 - `dir`: `string`. Or a folder, not its subfolders
 - `keepExistingGallery`: `bool`. Default true. false needs the access full
 
-## Marketplace feeds
+## Фіди маркетплейсів
 
-Group `feeds`. Access: `products`.
+Група `feeds`. Розділ прав: `products`.
 
 ### horoshop_admin_feed_list
 
-*Reads.* The feeds of the store: on or off, the public address of each, and whether an enabled one really answers with XML.
+**Фіди маркетплейсів.** Читає.
+
+The feeds of the store: on or off, the public address of each, and whether an enabled one really answers with XML.
 
 - `probe`: `bool`. Open the address of each enabled feed. Default true
 
 ### horoshop_admin_feed_set
 
-*Changes.* Switches one feed on or off, or changes the secret part of its address. A new alias breaks the link that the marketplace has.
+**Увімкнути або вимкнути фід.** Змінює.
 
-- `feed` (required): `id`. Feed id, system name (rozetka-feed) or exact title
+Switches one feed on or off, or changes the secret part of its address. A new alias breaks the link that the marketplace has.
+
+- `feed` (обовʼязково): `id`. Feed id, system name (rozetka-feed) or exact title
 - `enabled`: `bool`. The file is open by its address
 - `alias`: `string`. 4 or more of A-Z a-z 0-9 . _ -
 - `confirm`: `bool`. Needed to change an alias
 
 ### horoshop_admin_feed_generate
 
-*Changes.* Builds the XML file of an enabled feed now. The data of the store does not change.
+**Оновити файл фіду.** Змінює.
 
-- `feed` (required): `id`. Feed id, system name (rozetka-feed) or exact title
+Builds the XML file of an enabled feed now. The data of the store does not change.
+
+- `feed` (обовʼязково): `id`. Feed id, system name (rozetka-feed) or exact title
 
 ### horoshop_admin_feed_params_get
 
-*Reads.* How presence and condition of products go into one feed, and the values it knows. The feed must be enabled for some feeds.
+**Відповідність значень фіду.** Читає.
 
-- `feed` (required): `id`. Feed id, system name (rozetka-feed) or exact title
+How presence and condition of products go into one feed, and the values it knows. The feed must be enabled for some feeds.
+
+- `feed` (обовʼязково): `id`. Feed id, system name (rozetka-feed) or exact title
 
 ### horoshop_admin_feed_params_set
 
-*Changes.* Maps a value of the store to a value of the feed, removes a mapping, or sets the two switches of the feed.
+**Змінити відповідність значень фіду.** Змінює.
 
-- `feed` (required): `id`. Feed id, system name (rozetka-feed) or exact title
-- `action` (required): `map|unmap|flags`. map and unmap work with values, flags sets the switches
+Maps a value of the store to a value of the feed, removes a mapping, or sets the two switches of the feed.
+
+- `feed` (обовʼязково): `id`. Feed id, system name (rozetka-feed) or exact title
+- `action` (обовʼязково): `map|unmap|flags`. map and unmap work with values, flags sets the switches
 - `parameter`: `id`. map, unmap: id of the feed value, from params_get
 - `localValueId`: `int`. Id of the value of the store
 - `marketplaceValue`: `string`. Instead of parameter: the value of the feed
@@ -948,53 +1152,67 @@ Group `feeds`. Access: `products`.
 
 ### horoshop_admin_feed_categories_get
 
-*Reads.* Categories of the store and their categories in an enabled feed.
+**Категорії фіду.** Читає.
 
-- `feed` (required): `id`. Feed id, system name (rozetka-feed) or exact title
+Categories of the store and their categories in an enabled feed.
+
+- `feed` (обовʼязково): `id`. Feed id, system name (rozetka-feed) or exact title
 - `full`: `bool`. The raw data of the panel, large
 
-## Direct calls
+## Прямі запити
 
-Group `api`.
+Група `api`.
 
 ### horoshop_auth
 
-*Reads.* Gets a token for the public API and keeps it. The answer never contains the token.
+**Перевірити ключ API.** Читає.
+
+Gets a token for the public API and keeps it. The answer never contains the token.
 
 - `force_refresh`: `bool`. Log in again also when the token is alive
 
 ### horoshop_call_api
 
-*Changes many records, or for good.* Calls any function of the public API by its name, for functions that have no operation here. Functions that change data show the plan first.
+**Будь-яка функція API.** Змінює багато записів одразу або назавжди.
 
-- `function_name` (required): `string`. e.g. catalog/export
+Calls any function of the public API by its name, for functions that have no operation here. Functions that change data show the plan first.
+
+- `function_name` (обовʼязково): `string`. e.g. catalog/export
 - `params`: `object`. Parameters without the token
 
-## Dictionaries
+## Довідники
 
-Group `dictionaries`. Access: `products`.
+Група `dictionaries`. Розділ прав: `products`.
 
 ### horoshop_admin_dictionaries
 
-*Reads.* The dictionaries: lists of values behind select fields of products. `key` is what a template field uses.
+**Довідники.** Читає.
+
+The dictionaries: lists of values behind select fields of products. `key` is what a template field uses.
 
 ### horoshop_admin_dictionary_create
 
-*Changes.* A new empty dictionary. Add values with horoshop_admin_dictionary_add_value and `book`.
+**Створити довідник.** Змінює.
 
-- `title` (required): `string`. Name
+A new empty dictionary. Add values with horoshop_admin_dictionary_add_value and `book`.
+
+- `title` (обовʼязково): `string`. Name
 
 ### horoshop_admin_dictionary_rename
 
-*Changes.* Changes the name of a dictionary. Values keep their titles.
+**Перейменувати довідник.** Змінює.
+
+Changes the name of a dictionary. Values keep their titles.
 
 - `book`: `id`. Dictionary id
 - `id`: `id`. The same as book
-- `title` (required): `string`. New name
+- `title` (обовʼязково): `string`. New name
 
 ### horoshop_admin_dictionary_delete
 
-*Deletes.* Deletes a dictionary with all its values, forever. Needs confirm:true. Refused when products use a value.
+**Видалити довідник.** Видаляє.
+
+Deletes a dictionary with all its values, forever. Needs confirm:true. Refused when products use a value.
 
 - `book`: `id`. Dictionary id
 - `id`: `id`. The same as book
@@ -1002,73 +1220,91 @@ Group `dictionaries`. Access: `products`.
 
 ### horoshop_admin_dictionary_values
 
-*Reads.* Value ids and titles in the main language. deletable:false means products use the value.
+**Значення довідника.** Читає.
+
+Value ids and titles in the main language. deletable:false means products use the value.
 
 - `book`: `id`. Dictionary id
 - `id`: `id`. The same as book
 
 ### horoshop_admin_dictionary_value_set
 
-*Changes.* Sets the title of a dictionary value per language. Other languages stay. dryRun shows the current titles.
+**Змінити або перекласти значення.** Змінює.
+
+Sets the title of a dictionary value per language. Other languages stay. dryRun shows the current titles.
 
 - `book`: `id`. Dictionary id
 - `id`: `id`. The same as book
-- `valueId` (required): `id`. Value id from horoshop_admin_dictionary_values
-- `titles` (required): `{ru|ua|en|pl|ro: string}`. New titles by language
+- `valueId` (обовʼязково): `id`. Value id from horoshop_admin_dictionary_values
+- `titles` (обовʼязково): `{ru|ua|en|pl|ro: string}`. New titles by language
 
 ### horoshop_admin_dictionary_add_value
 
-*Changes.* With `book`: adds the value to the dictionary. Or with `characteristic` + `article`: writes it to this product, which creates the value; then it is in use.
+**Додати значення в довідник.** Змінює.
 
-- `value` (required): `string`. Text of the value
+With `book`: adds the value to the dictionary. Or with `characteristic` + `article`: writes it to this product, which creates the value; then it is in use.
+
+- `value` (обовʼязково): `string`. Text of the value
 - `book`: `id`. Dictionary id, to add without a product
 - `characteristic`: `string`. Field name of the product, as in the catalog export
 - `article`: `string`. Article of the product
 
 ### horoshop_admin_dictionary_value_delete
 
-*Deletes.* Deletes one value forever. A value that products use stays: the store does not allow it.
+**Видалити значення довідника.** Видаляє.
+
+Deletes one value forever. A value that products use stays: the store does not allow it.
 
 - `book`: `id`. Dictionary id
 - `id`: `id`. The same as book
-- `valueId` (required): `id`. Value id from horoshop_admin_dictionary_values
+- `valueId` (обовʼязково): `id`. Value id from horoshop_admin_dictionary_values
 
-## Product templates
+## Шаблони товарів
 
-Group `templates`. Access: `products`.
+Група `templates`. Розділ прав: `products`.
 
 ### horoshop_admin_product_templates
 
-*Reads.* Templates say which characteristics the products of a category have.
+**Шаблони товарів.** Читає.
+
+Templates say which characteristics the products of a category have.
 
 ### horoshop_admin_product_template_get
 
-*Reads.* The title and settings of a template. Its fields: horoshop_admin_template_schema.
+**Один шаблон товару.** Читає.
 
-- `id` (required): `id`. Template id from horoshop_admin_product_templates
+The title and settings of a template. Its fields: horoshop_admin_template_schema.
+
+- `id` (обовʼязково): `id`. Template id from horoshop_admin_product_templates
 
 ### horoshop_admin_product_template_set
 
-*Changes.* Sets fields of the template form, e.g. {"handler[title]":"…"}.
+**Змінити шаблон товару.** Змінює.
 
-- `id` (required): `id`. Template id from horoshop_admin_product_templates
-- `set` (required): `object`. Form field → value
+Sets fields of the template form, e.g. {"handler[title]":"…"}.
+
+- `id` (обовʼязково): `id`. Template id from horoshop_admin_product_templates
+- `set` (обовʼязково): `object`. Form field → value
 
 ### horoshop_admin_template_schema
 
-*Reads.* Groups and fields: param id, title, API name, type, dictionary. The catalog API drops a characteristic that is not here. ofVariant: the field belongs to a variant.
+**Поля шаблону.** Читає.
 
-- `template` (required): `id`. Template id from horoshop_admin_product_templates
+Groups and fields: param id, title, API name, type, dictionary. The catalog API drops a characteristic that is not here. ofVariant: the field belongs to a variant.
+
+- `template` (обовʼязково): `id`. Template id from horoshop_admin_product_templates
 
 ### horoshop_admin_template_param_add
 
-*Changes.* A new characteristic of a template; with paramId changes one and keeps the rest. A select needs `book`.
+**Додати або змінити характеристику.** Змінює.
 
-- `template` (required): `id`. Template id from horoshop_admin_product_templates
-- `group` (required): `id`. Group id from horoshop_admin_template_schema
-- `title` (required): `string`. Label
-- `name` (required): `string`. API name: a-z, 0-9, _
-- `type` (required): `input|select|checkbox|number|textarea|htmlarea`. Field type
+A new characteristic of a template; with paramId changes one and keeps the rest. A select needs `book`.
+
+- `template` (обовʼязково): `id`. Template id from horoshop_admin_product_templates
+- `group` (обовʼязково): `id`. Group id from horoshop_admin_template_schema
+- `title` (обовʼязково): `string`. Label
+- `name` (обовʼязково): `string`. API name: a-z, 0-9, _
+- `type` (обовʼязково): `input|select|checkbox|number|textarea|htmlarea`. Field type
 - `book`: `id`. Dictionary: 370 or book_370
 - `multi`: `bool`. Several values, select only
 - `inGrid`: `bool`. Column in the product list
@@ -1076,30 +1312,38 @@ Group `templates`. Access: `products`.
 
 ### horoshop_admin_template_param_books
 
-*Reads.* The dictionaries a select field can use, as `book_<id>`.
+**Довідники для характеристики.** Читає.
+
+The dictionaries a select field can use, as `book_<id>`.
 
 - `template`: `id`. Template id from horoshop_admin_product_templates
 
 ### horoshop_admin_template_param_delete
 
-*Deletes.* Removes a characteristic. Products of this template lose its values forever.
+**Видалити характеристику.** Видаляє.
 
-- `template` (required): `id`. Template id from horoshop_admin_product_templates
-- `paramId` (required): `id`. Field id from horoshop_admin_template_schema
+Removes a characteristic. Products of this template lose its values forever.
 
-## Languages
+- `template` (обовʼязково): `id`. Template id from horoshop_admin_product_templates
+- `paramId` (обовʼязково): `id`. Field id from horoshop_admin_template_schema
 
-Group `languages`. Access: `settings`.
+## Мови
+
+Група `languages`. Розділ прав: `settings`.
 
 ### horoshop_admin_languages
 
-*Reads.* The languages with their ids, which are on the site, in the panel, and the main one.
+**Мови магазину.** Читає.
+
+The languages with their ids, which are on the site, in the panel, and the main one.
 
 ### horoshop_admin_language_set
 
-*Changes.* Turns a language on or off and sets its name, currency and noindex. The main language stays on. This changes the whole storefront.
+**Змінити мову.** Змінює.
 
-- `id` (required): `id`. Language id or code
+Turns a language on or off and sets its name, currency and noindex. The main language stays on. This changes the whole storefront.
+
+- `id` (обовʼязково): `id`. Language id or code
 - `site_title`: `string`. Name on the site
 - `enabled`: `0|1`. On the site
 - `is_displayed_in_admin`: `0|1`. Fields in the panel
@@ -1108,39 +1352,47 @@ Group `languages`. Access: `settings`.
 
 ### horoshop_admin_interface_translation_get
 
-*Reads.* Theme texts of the storefront (buttons, labels, headings of characteristics). The key is the source text, often Russian. The value is what a buyer sees.
+**Знайти текст інтерфейсу.** Читає.
 
-- `search` (required): `string`. A part of the text
+Theme texts of the storefront (buttons, labels, headings of characteristics). The key is the source text, often Russian. The value is what a buyer sees.
+
+- `search` (обовʼязково): `string`. A part of the text
 - `searchIn`: `key|value`. Default: both
 - `lang`: `ua|ru|en|pl|ro`. Only this language
 - `maxRows`: `int`. Default 100
 
 ### horoshop_admin_interface_translation_set
 
-*Changes.* Sets one theme text, by `id` or by exact `key` with `lang`. Keep the words like {PRICE}.
+**Змінити текст інтерфейсу.** Змінює.
+
+Sets one theme text, by `id` or by exact `key` with `lang`. Keep the words like {PRICE}.
 
 - `id`: `id`. Row id from horoshop_admin_interface_translation_get
 - `key`: `string`. Exact key, with lang
 - `lang`: `ua|ru|en|pl|ro`. Language of the row
-- `value` (required): `string`. New text
+- `value` (обовʼязково): `string`. New text
 - `allowPlaceholderLoss`: `bool`. Allow a text without the words {PRICE}
 
-## Pages, categories, blog, banners, filters
+## Сторінки, категорії, блог, банери, фільтри
 
-Group `content`. Access: `content`.
+Група `content`. Розділ прав: `content`.
 
 ### horoshop_admin_page_get
 
-*Reads.* Address, template and texts by language of one page or category. id «addnew» gives the templates for a new one.
+**Сторінка або категорія.** Читає.
 
-- `id` (required): `id`. Id, path like «Каталог / Одяг», or addnew
+Address, template and texts by language of one page or category. id «addnew» gives the templates for a new one.
+
+- `id` (обовʼязково): `id`. Id, path like «Каталог / Одяг», or addnew
 - `parent`: `id`. Only with addnew
 
 ### horoshop_admin_page_seo_set
 
-*Changes.* Title, H1, SEO fields and body of a page or category by language. append/prepend add to the stored text without sending it again.
+**Змінити SEO-тексти сторінки.** Змінює.
 
-- `id` (required): `id`. Page or category id
+Title, H1, SEO fields and body of a page or category by language. append/prepend add to the stored text without sending it again.
+
+- `id` (обовʼязково): `id`. Page or category id
 - `parent`: `id`. Found by itself
 - `langs`: `{ua|ru|en|pl|ro: {title|seo_title|seo_keywords|seo_description|h1|text: string}}`. New values
 - `append`: `{ua|ru|en|pl|ro: {title|seo_title|seo_keywords|seo_description|h1|text: string}}`. Added after the stored value
@@ -1151,10 +1403,12 @@ Group `content`. Access: `content`.
 
 ### horoshop_admin_page_create
 
-*Changes.* Creates an info page with a working address and body, and checks that it opens. Top level texts are Ukrainian, `ru` is Russian.
+**Створити текстову сторінку.** Змінює.
+
+Creates an info page with a working address and body, and checks that it opens. Top level texts are Ukrainian, `ru` is Russian.
 
 - `parent`: `id`. Id or path. Default: the home page
-- `title` (required): `string`
+- `title` (обовʼязково): `string`
 - `slug`: `string`. Default: from the title
 - `seoTitle`: `string`
 - `seoKeywords`: `string`
@@ -1167,10 +1421,12 @@ Group `content`. Access: `content`.
 
 ### horoshop_admin_category_create
 
-*Changes.* Creates a category with SEO texts, address, cover and flags, and checks that it opens. Top level texts are Ukrainian, `ru` is Russian.
+**Створити категорію.** Змінює.
 
-- `parent` (required): `id`. Id or path of the parent
-- `title` (required): `string`
+Creates a category with SEO texts, address, cover and flags, and checks that it opens. Top level texts are Ukrainian, `ru` is Russian.
+
+- `parent` (обовʼязково): `id`. Id or path of the parent
+- `title` (обовʼязково): `string`
 - `slug`: `string`. Default: from the title
 - `seoTitle`: `string`
 - `seoKeywords`: `string`
@@ -1189,9 +1445,11 @@ Group `content`. Access: `content`.
 
 ### horoshop_admin_category_update
 
-*Changes.* Changes only the given fields of a category: texts, address (the store adds the redirect), flags, cover.
+**Змінити категорію.** Змінює.
 
-- `id` (required): `id`. Category id
+Changes only the given fields of a category: texts, address (the store adds the redirect), flags, cover.
+
+- `id` (обовʼязково): `id`. Category id
 - `parent`: `id`. Found by itself
 - `title`: `string`
 - `slug`: `string`. New address
@@ -1216,9 +1474,11 @@ Group `content`. Access: `content`.
 
 ### horoshop_admin_blog_post_create
 
-*Changes.* Creates an article with texts, date and cover, and checks that it opens. Top level texts are Ukrainian, `ru` is Russian. Published unless active:false.
+**Написати статтю в блог.** Змінює.
 
-- `title` (required): `string`
+Creates an article with texts, date and cover, and checks that it opens. Top level texts are Ukrainian, `ru` is Russian. Published unless active:false.
+
+- `title` (обовʼязково): `string`
 - `announce`: `string`. Short text of the list
 - `text`: `string`. Body HTML
 - `h1`: `string`
@@ -1239,9 +1499,11 @@ Group `content`. Access: `content`.
 
 ### horoshop_admin_blog_post_update
 
-*Changes.* Changes only the given fields. append/prepend add to the stored body or announce. The article stays in its section unless rubric is given.
+**Змінити статтю блогу.** Змінює.
 
-- `id` (required): `id`. Article id
+Changes only the given fields. append/prepend add to the stored body or announce. The article stays in its section unless rubric is given.
+
+- `id` (обовʼязково): `id`. Article id
 - `title`: `string`
 - `announce`: `string`
 - `text`: `string`
@@ -1267,16 +1529,20 @@ Group `content`. Access: `content`.
 
 ### horoshop_admin_banners
 
-*Reads.* The places for banners of this design in the order of the page, the picture size of each place, and the banners in it: pages, picture, link, texts. notVisible says why buyers do not see a banner. Delete one with horoshop_admin_record_delete entity=banners.
+**Банери та місця для них.** Читає.
+
+The places for banners of this design in the order of the page, the picture size of each place, and the banners in it: pages, picture, link, texts. notVisible says why buyers do not see a banner. Delete one with horoshop_admin_record_delete entity=banners.
 
 - `section`: `string`. Only this place
 
 ### horoshop_admin_banner_create
 
-*Changes.* Puts a picture, or only a colour with texts and buttons, in a place of the design. section top is a line of text over the header. Refuses a place that no page shows. Without a picture file: background and elements.
+**Додати банер.** Змінює.
 
-- `section` (required): `string`. Place from horoshop_admin_banners: banner_line_1, top, banner_line_top…
-- `title` (required): `string`. Name in the panel
+Puts a picture, or only a colour with texts and buttons, in a place of the design. section top is a line of text over the header. Refuses a place that no page shows. Without a picture file: background and elements.
+
+- `section` (обовʼязково): `string`. Place from horoshop_admin_banners: banner_line_1, top, banner_line_top…
+- `title` (обовʼязково): `string`. Name in the panel
 - `template`: `string`. Not needed: the place decides the form
 - `path`: `string`. Absolute path of the picture
 - `url`: `string`. Or an https address of it
@@ -1302,9 +1568,11 @@ Group `content`. Access: `content`.
 
 ### horoshop_admin_banner_update
 
-*Changes.* Changes only what you name: the picture, the link, the texts over it, the pages, the place, the order (position). enabled:false hides it.
+**Змінити банер.** Змінює.
 
-- `id` (required): `int`. Banner id
+Changes only what you name: the picture, the link, the texts over it, the pages, the place, the order (position). enabled:false hides it.
+
+- `id` (обовʼязково): `int`. Banner id
 - `section`: `string`. Move it to another place
 - `title`: `string`. Name in the panel
 - `path`: `string`. Absolute path of the picture
@@ -1331,18 +1599,22 @@ Group `content`. Access: `content`.
 
 ### horoshop_admin_indexed_filter_create
 
-*Changes.* Lets search engines index the pages of the chosen filters in one category.
+**Додати індексований фільтр.** Змінює.
 
-- `title` (required): `string`
-- `page` (required): `id`. Category id or path
-- `filters` (required): `[id]`. Filter ids or names. A wrong one gives the list
+Lets search engines index the pages of the chosen filters in one category.
+
+- `title` (обовʼязково): `string`
+- `page` (обовʼязково): `id`. Category id or path
+- `filters` (обовʼязково): `[id]`. Filter ids or names. A wrong one gives the list
 - `enabled`: `bool`. Default true
 
 ### horoshop_admin_indexed_filter_update
 
-*Changes.* Changes title, category, filters or the switch of an indexed filter.
+**Змінити індексований фільтр.** Змінює.
 
-- `id` (required): `id`. Record id
+Changes title, category, filters or the switch of an indexed filter.
+
+- `id` (обовʼязково): `id`. Record id
 - `title`: `string`
 - `page`: `id`. Category id or path
 - `filters`: `[id]`. The full new list: names or ids of filters
@@ -1350,12 +1622,14 @@ Group `content`. Access: `content`.
 
 ### horoshop_admin_filter_preset_create
 
-*Changes.* A page of a category with one filter on, with own address, title and SEO texts. params like «color=8»: the number of the filter value, not the product color id.
+**Створити сторінку фільтра.** Змінює.
 
-- `page` (required): `id`. Category id or path
-- `params` (required): `string`. The filter as in the address, e.g. color=8
-- `slug` (required): `string`. Address of the new page
-- `title` (required): `{ua?: string, ru?: string}`. ua is required
+A page of a category with one filter on, with own address, title and SEO texts. params like «color=8»: the number of the filter value, not the product color id.
+
+- `page` (обовʼязково): `id`. Category id or path
+- `params` (обовʼязково): `string`. The filter as in the address, e.g. color=8
+- `slug` (обовʼязково): `string`. Address of the new page
+- `title` (обовʼязково): `{ua?: string, ru?: string}`. ua is required
 - `seo`: `{ua?: {seoTitle|seoKeywords|seoDescription|seoText|h1: string}, ru?: {seoTitle|seoKeywords|seoDescription|seoText|h1: string}}`
 - `enabled`: `bool`
 - `sortorder`: `int`
@@ -1363,9 +1637,11 @@ Group `content`. Access: `content`.
 
 ### horoshop_admin_filter_preset_update
 
-*Changes.* Changes only the given fields of a filter preset. append/prepend add to the stored SEO texts.
+**Змінити сторінку фільтра.** Змінює.
 
-- `id` (required): `id`. Preset id
+Changes only the given fields of a filter preset. append/prepend add to the stored SEO texts.
+
+- `id` (обовʼязково): `id`. Preset id
 - `page`: `id`. Category id or path
 - `params`: `string`. The filter as in the address, e.g. color=8
 - `slug`: `string`. New address
@@ -1381,7 +1657,9 @@ Group `content`. Access: `content`.
 
 ### horoshop_admin_upload_image
 
-*Changes.* Without target/field: puts a picture in the file library and gives its url for page texts. With target, or entity+id+field: fills that file field of a record or of the settings. remove:true clears it (library: needs filename). A replaced file is saved on disk first.
+**Завантажити зображення куди завгодно.** Змінює.
+
+Without target/field: puts a picture in the file library and gives its url for page texts. With target, or entity+id+field: fills that file field of a record or of the settings. remove:true clears it (library: needs filename). A replaced file is saved on disk first.
 
 - `target`: `header_logo|footer_logo|print_logo|mobile_logo|og_image|favicon|watermark|category_cover|brand_logo|benefit_image|color_icon|filter_color_icon|payment_icon|admin_avatar|customer_avatar|service_file`. A named field. category_cover and record fields need id
 - `entity`: `id`. With `field`: the kind of record
