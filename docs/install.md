@@ -125,7 +125,7 @@ ChatGPT у браузері не підійде: він не запускає п
 
 ## Програми з командою
 
-Виконайте один рядок у терміналі:
+Виконайте один рядок у терміналі. macOS і Linux:
 
 ```bash
 claude mcp add --scope user horoshop -- ~/.local/bin/horoshop-mcp
@@ -137,7 +137,19 @@ cline mcp add horoshop --yes -- ~/.local/bin/horoshop-mcp --tools compact
 copilot mcp add horoshop -- ~/.local/bin/horoshop-mcp --tools compact
 ```
 
-У Windows замість `~/.local/bin/horoshop-mcp` пишіть `"$env:LOCALAPPDATA\Programs\horoshop-mcp\horoshop-mcp.exe"`.
+Windows, у PowerShell:
+
+```powershell
+claude mcp add --scope user horoshop -- "$env:LOCALAPPDATA\Programs\horoshop-mcp\horoshop-mcp.exe"
+codex mcp add horoshop --env HOROSHOP_TOOLS=compact -- "$env:LOCALAPPDATA\Programs\horoshop-mcp\horoshop-mcp.exe"
+gemini mcp add --scope user horoshop "$env:LOCALAPPDATA\Programs\horoshop-mcp\horoshop-mcp.exe" "--" --tools compact
+qwen mcp add --scope user horoshop "$env:LOCALAPPDATA\Programs\horoshop-mcp\horoshop-mcp.exe" "--" --tools compact
+opencode mcp add horoshop "--" "$env:LOCALAPPDATA\Programs\horoshop-mcp\horoshop-mcp.exe" --tools compact
+cline mcp add horoshop --yes "--" "$env:LOCALAPPDATA\Programs\horoshop-mcp\horoshop-mcp.exe" --tools compact
+copilot mcp add horoshop "--" "$env:LOCALAPPDATA\Programs\horoshop-mcp\horoshop-mcp.exe" --tools compact
+```
+
+Лапки навколо `--` потрібні: без них PowerShell губить опції `--tools compact`.
 
 Документація цих програм, у тому самому порядку: [Claude Code](https://code.claude.com/docs/en/mcp), [Codex](https://learn.chatgpt.com/docs/extend/mcp?surface=cli), [Gemini CLI](https://github.com/google-gemini/gemini-cli/blob/main/docs/tools/mcp-server.md), [Qwen Code](https://github.com/QwenLM/qwen-code/blob/main/docs/users/features/mcp.md), [OpenCode](https://opencode.ai/docs/mcp-servers), [Cline CLI](https://docs.cline.bot/mcp/mcp-overview), [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers).
 
@@ -274,10 +286,16 @@ args = ["--tools", "compact"]
 
 Перша команда створює агента, який не змінює замовлень. Друга показує його налаштування. Скопіюйте їх.
 
-Рядок агента відрізняється від звичайного назвою сервера і `--agent support`:
+Рядок агента відрізняється від звичайного назвою сервера і `--agent support`. macOS і Linux:
 
 ```bash
 claude mcp add --scope user horoshop-support -- ~/.local/bin/horoshop-mcp --agent support
+```
+
+Windows, у PowerShell:
+
+```powershell
+claude mcp add --scope user horoshop-support "--" "$env:LOCALAPPDATA\Programs\horoshop-mcp\horoshop-mcp.exe" --agent support
 ```
 
 - `horoshop-mcp agents` відкриває сторінку з правами всіх агентів на кожен інструмент.

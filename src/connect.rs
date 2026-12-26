@@ -6,6 +6,10 @@ use serde_json::json;
 
 const GUIDE: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/blob/main/docs/install.md");
 
+/// The end of the options of an AI program. When npm installed it, PowerShell takes a bare
+/// «--» for itself, and the options of our server get lost or go to the AI program.
+const END: &str = if cfg!(windows) { "\"--\"" } else { "--" };
+
 /// The full path of this program.
 pub fn program() -> String {
     let path = std::env::current_exe().and_then(std::path::absolute);
@@ -33,9 +37,9 @@ pub fn text(program: &str, agent: Option<&str>) -> String {
         "\
 One command adds the server:
 
-  Claude Code  claude mcp add --scope user {name} -- {line}
-  Codex        codex mcp add {name} -- {line} --tools compact
-  Gemini CLI   gemini mcp add --scope user {name} {path} -- --tools compact{more}
+  Claude Code  claude mcp add --scope user {name} {END} {line}
+  Codex        codex mcp add {name} {END} {line} --tools compact
+  Gemini CLI   gemini mcp add --scope user {name} {path} {END} --tools compact{more}
 
 Cursor, Windsurf and most other programs: put this into the JSON file with their settings
 
@@ -68,8 +72,8 @@ mod tests {
         let t = text(path, None);
         let one = &block(&t)["mcpServers"]["horoshop"];
         assert_eq!((&one["command"], &one["args"]), (&json!(path), &json!(["--tools", "compact"])));
-        assert!(t.contains(&format!("horoshop -- \"{path}\"")), "a path with a space needs quotes in a terminal: {t}");
-        assert!(text("/bin/horoshop-mcp", None).contains("horoshop -- /bin/horoshop-mcp\n"));
+        assert!(t.contains(&format!("horoshop {END} \"{path}\"")), "a path with a space needs quotes in a terminal: {t}");
+        assert!(text("/bin/horoshop-mcp", None).contains(&format!("horoshop {END} /bin/horoshop-mcp\n")));
     }
 
     #[test]
