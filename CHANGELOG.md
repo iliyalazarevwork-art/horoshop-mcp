@@ -1,86 +1,69 @@
-# Changelog
+# Зміни
 
-## Unreleased
+## 0.3.0
 
-The AI changes the whole look of a store: ready designs, every setting, the order of the blocks, banners.
+ШІ змінює весь вигляд магазину: готові дизайни, кожне налаштування, порядок блоків, банери.
 
-- **Settings of the design by words.** `horoshop_admin_design_options` finds one of 418 settings («колір кнопки купити») with its value now and the allowed values. `horoshop_admin_design_set` takes full paths in `values`
-- **Blocks of the pages.** `horoshop_admin_design_blocks` shows what stands where, on a computer and on a phone. `horoshop_admin_design_block_move` moves, hides and shows a block
-- **Ready designs.** `horoshop_admin_design_gallery` searches more than 400 designs of Horoshop, `horoshop_admin_design_apply` puts one on. The banners of the store stay. A take-back returns the settings and the banners
-- **Banners.** `horoshop_admin_banners` shows the places and what is in them. `horoshop_admin_banner_create` and `horoshop_admin_banner_update` write texts and buttons over a picture or a colour, the order, the pages, the line over the header. `horoshop_admin_banner_place_set` makes a row for 2, 3 or 4 banners
+- **Налаштування дизайну за словами.** `horoshop_admin_design_options` знаходить потрібне серед 418 налаштувань («колір кнопки купити»), показує значення зараз і дозволені значення. `horoshop_admin_design_set` приймає повні шляхи в `values`
+- **Блоки сторінок.** `horoshop_admin_design_blocks` показує, що де стоїть на компʼютері й на телефоні. `horoshop_admin_design_block_move` пересуває, ховає і показує блок
+- **Готові дизайни.** `horoshop_admin_design_gallery` шукає серед понад 400 дизайнів Хорошопу, `horoshop_admin_design_apply` встановлює вибраний. Банери магазину лишаються. Скасування повертає і налаштування, і банери
+- **Банери.** `horoshop_admin_banners` показує місця і те, що в них стоїть. `horoshop_admin_banner_create` і `horoshop_admin_banner_update` пишуть тексти й кнопки поверх картинки або кольору, задають порядок, сторінки й рядок над шапкою. `horoshop_admin_banner_place_set` робить ряд на 2, 3 або 4 банери
+- **Документація українською**: README, інструкція для 24 програм і список усіх операцій
 
-Fixed:
+Виправлено:
 
-- **A busy store.** Horoshop answers «too many requests» when many of them come at once, and the call failed. Now the server waits for some seconds and repeats
-- **The take-back of a design change** returns only what this change touched. Before, it could also undo a later change in the same list of blocks
+- **Перевантажений магазин.** Коли запитів багато, Хорошоп відповідає «забагато запитів». Раніше виклик тоді завершувався помилкою. Тепер сервер чекає кілька секунд і повторює
+- **Скасування зміни дизайну** повертає лише те, чого торкнулася ця зміна. Раніше воно могло скасувати й пізнішу зміну в тому самому списку блоків
+
+### Встановити або оновити
+
+**Claude Desktop**: завантажте `horoshop-mcp.mcpb` нижче і відкрийте. Це один файл для macOS і Windows.
+
+**macOS і Linux**:
+
+```bash
+curl -fsSL https://github.com/iliyalazarevwork-art/horoshop-mcp/releases/latest/download/install.sh | sh
+```
+
+**Windows**, у PowerShell:
+
+```powershell
+irm https://github.com/iliyalazarevwork-art/horoshop-mcp/releases/latest/download/install.ps1 | iex
+```
+
+Потім перезапустіть ШІ-програму. [Інструкція для 24 програм](https://github.com/iliyalazarevwork-art/horoshop-mcp/blob/main/docs/install.md).
 
 ## 0.2.0
 
-You choose what each AI may do: in the whole store, in a section or with one tool. For example, an agent that does everything but never changes an order:
+Ви вирішуєте, що може робити кожен ШІ: в усьому магазині, в розділі або одним інструментом. Наприклад, агент, який робить усе, але ніколи не змінює замовлень:
 
 ```bash
 horoshop-mcp agent support full,orders:read
 horoshop-mcp connect --agent support
 ```
 
-- **Five levels**: `off`, `read`, `write-only`, `write` (changes, deletes nothing), `full` (also deletes)
-- **Three places**: the whole store, a section (`orders:read`), a tool (`admin_order_update:off`, `*_delete:off`)
-- **Agents.** Each AI works under its own name with its own rights: `--agent support`
-- **A page with all the rights**: `horoshop-mcp agents`. The same in a terminal: `horoshop-mcp agent` and `horoshop-mcp access`
-- A new rule works from the next call. To give more rights, a person answers yes in a terminal
-- The AI does not see a closed tool. The tools for any record follow the same rules
-- **The page of `horoshop-mcp login` and Claude Desktop ask** what the AI may do
-- **The payment method of an order** can be changed: `paymentType` in `horoshop_admin_order_update`
+- **Пʼять рівнів**: `off`, `read`, `write-only`, `write` (змінює, але нічого не видаляє), `full` (ще й видаляє)
+- **Три місця**: весь магазин, розділ (`orders:read`), інструмент (`admin_order_update:off`, `*_delete:off`)
+- **Агенти.** Кожен ШІ працює під своїм імʼям і зі своїми правами: `--agent support`
+- **Сторінка з усіма правами**: `horoshop-mcp agents`. Те саме в терміналі: `horoshop-mcp agent` і `horoshop-mcp access`
+- Нове правило діє з наступного виклику. Щоб дати більше прав, людина відповідає «yes» у терміналі
+- ШІ не бачить закритого інструмента. Універсальні інструменти підкоряються тим самим правилам
+- **Сторінка `horoshop-mcp login` і Claude Desktop питають**, що може робити ШІ
+- **Спосіб оплати замовлення** можна змінити: `paymentType` у `horoshop_admin_order_update`
 
-Fixed:
+Виправлено:
 
-- **Banners stay on after a take-back of a design change.** In 0.1.0 `horoshop_admin_design_rollback` used the take-back of the admin panel. It switches every banner off and adds empty ones. Now this server writes the old values back by itself. If you used this tool in 0.1.0, check your banners
-- **A warning about photos.** Horoshop deletes the old photos of a product when an import brings new ones. The plan now says so, and the level `write` does not do it
-- An id cannot open another section of the admin panel, and a change of one record cannot move to another
-- The three tools that can run every operation now say that they can delete. AI programs ask a person by this mark
+- **Банери лишаються ввімкненими після скасування зміни дизайну.** У 0.1.0 `horoshop_admin_design_rollback` користувався скасуванням з адмінки. Воно вимикає всі банери й додає порожні. Тепер сервер сам записує старі значення. Якщо ви запускали цей інструмент у 0.1.0, перевірте свої банери
+- **Попередження про фото.** Хорошоп видаляє старі фото товару, коли імпорт приносить нові. Тепер план про це попереджає, а з рівнем `write` такий імпорт заборонений
+- За номером запису вже не можна потрапити в інший розділ адмінки, а зміна одного запису не зачіпає інший
+- Три інструменти, які запускають будь-яку операцію, тепер кажуть, що можуть видаляти. За цією позначкою ШІ-програми питають людину
 
-A store that you added before keeps all rights (`full`). To limit it: `horoshop-mcp access <store> read`. [How the rights work](https://github.com/iliyalazarevwork-art/horoshop-mcp#what-the-ai-may-do).
-
-### Install or update
-
-**Claude Desktop**: download `horoshop-mcp.mcpb` below and open it. It is one file for macOS and Windows.
-
-**macOS and Linux**:
-
-```bash
-curl -fsSL https://github.com/iliyalazarevwork-art/horoshop-mcp/releases/latest/download/install.sh | sh
-```
-
-**Windows**, in PowerShell:
-
-```powershell
-irm https://github.com/iliyalazarevwork-art/horoshop-mcp/releases/latest/download/install.ps1 | iex
-```
-
-Then restart the AI program. The guide for 24 programs: [English](https://github.com/iliyalazarevwork-art/horoshop-mcp/blob/main/docs/install.md), [Українською](https://github.com/iliyalazarevwork-art/horoshop-mcp/blob/main/docs/install.uk.md).
+Магазин, який ви додали раніше, зберігає всі права (`full`). Щоб обмежити його, виконайте `horoshop-mcp access <магазин> read`. [Як працюють права](https://github.com/iliyalazarevwork-art/horoshop-mcp#що-може-робити-ші).
 
 ## 0.1.0
 
-The first release: more than 120 operations of a [Horoshop](https://horoshop.ua/) store for Claude, Cursor, Codex and other AI programs.
+Перший випуск: понад 120 операцій магазину на [Хорошопі](https://horoshop.ua/) для Claude, Cursor, Codex та інших ШІ-програм.
 
-- Orders, products, categories, SEO, redirects, marketplace feeds, design and settings
-- A plan before a change, a second read after it
-- One program without Node.js and Python. It starts in 5 ms
-
-### Install
-
-**Claude Desktop**: download `horoshop-mcp.mcpb` below and open it. It is one file for macOS and Windows.
-
-**macOS and Linux**:
-
-```bash
-curl -fsSL https://github.com/iliyalazarevwork-art/horoshop-mcp/releases/latest/download/install.sh | sh
-```
-
-**Windows**, in PowerShell:
-
-```powershell
-irm https://github.com/iliyalazarevwork-art/horoshop-mcp/releases/latest/download/install.ps1 | iex
-```
-
-The guide for 24 programs: [English](https://github.com/iliyalazarevwork-art/horoshop-mcp/blob/main/docs/install.md), [Українською](https://github.com/iliyalazarevwork-art/horoshop-mcp/blob/main/docs/install.uk.md).
+- Замовлення, товари, категорії, SEO, редиректи, фіди маркетплейсів, дизайн і налаштування
+- План перед зміною, перевірка після неї
+- Одна програма без Node.js і Python. Запускається за кілька мілісекунд
